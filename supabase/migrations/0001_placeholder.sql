@@ -1,0 +1,1 @@
+-- Placeholder for initial Supabase PostgreSQL schema and RLS policies.

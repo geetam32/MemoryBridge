@@ -1,0 +1,67 @@
+import { APP_CONFIG } from '../../app/config';
+import { supabase } from '../supabase/client';
+
+export interface ApiErrorPayload {
+  error?: {
+    code?: string;
+    message?: string;
+    request_id?: string;
+  };
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  requestId?: string;
+
+  constructor(status: number, code: string, message: string, requestId?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
+}
+
+/**
+ * Typed fetch wrapper that attaches the current Supabase Bearer token,
+ * parses the standard MemoryBridge error envelope, and signs out on 401.
+ */
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init.headers as Record<string, string> | undefined),
+  };
+
+  if (session?.access_token) {
+    headers.Authorization = `Bearer ${session.access_token}`;
+  }
+
+  const response = await fetch(`${APP_CONFIG.API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (response.status === 401) {
+    await supabase.auth.signOut();
+  }
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as ApiErrorPayload;
+    throw new ApiError(
+      response.status,
+      body.error?.code || 'REQUEST_FAILED',
+      body.error?.message || `Request failed (${response.status})`,
+      body.error?.request_id,
+    );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return response.json() as Promise<T>;
+}
