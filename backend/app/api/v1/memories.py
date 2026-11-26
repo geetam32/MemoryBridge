@@ -1,1 +1,510 @@
-# Memory library and review routes (placeholder)
+from fastapi import APIRouter, Body, Depends, Query, status
+
+from app.api.deps import (
+    get_current_user,
+    get_memory_service,
+    require_patient_access,
+    require_patient_owner,
+)
+from app.core.security import AuthenticatedUser
+from app.schemas.memory import (
+    ApprovalStatus,
+    BulkSuggestionReviewRequest,
+    CollectionCreate,
+    CollectionItemCreate,
+    CollectionItemRead,
+    CollectionRead,
+    CollectionUpdate,
+    MemoryApprovalRequest,
+    MemoryCategory,
+    MemoryCreate,
+    MemoryMediaMetadataUpdate,
+    MemoryMediaRead,
+    MemoryRead,
+    MemoryUpdate,
+    SuggestionRead,
+    SuggestionReviewItem,
+    SuggestionSingleReviewRequest,
+    UploadConfirmRequest,
+    UploadConfirmResponse,
+    UploadIntentRequest,
+    UploadIntentResponse,
+)
+from app.services.memory_service import MemoryService
+
+router = APIRouter(tags=["memories"])
+
+
+# ---------------------------------------------------------------------------
+# Memory Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.post("/memories", response_model=MemoryRead, status_code=status.HTTP_201_CREATED)
+def create_memory(
+    payload: MemoryCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.create_memory(user_id=current_user.id, payload=payload)
+
+
+@router.get("/patients/{patient_id}/memories", response_model=list[MemoryRead])
+def list_memories(
+    patient_id: str,
+    category: MemoryCategory | None = Query(default=None),
+    approval_status: ApprovalStatus | None = Query(default=None),
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.list_memories(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        category=category,
+        approval_status=approval_status,
+    )
+
+
+@router.get("/patients/{patient_id}/memories/{memory_id}", response_model=MemoryRead)
+def get_memory(
+    patient_id: str,
+    memory_id: str,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.get_memory(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+    )
+
+
+@router.patch("/patients/{patient_id}/memories/{memory_id}", response_model=MemoryRead)
+def update_draft_memory(
+    patient_id: str,
+    memory_id: str,
+    payload: MemoryUpdate,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.update_draft_memory(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        payload=payload,
+    )
+
+
+@router.post("/patients/{patient_id}/memories/{memory_id}/approve", response_model=MemoryRead)
+def publish_memory(
+    patient_id: str,
+    memory_id: str,
+    payload: MemoryApprovalRequest = Body(default_factory=MemoryApprovalRequest),
+    _owner: dict = Depends(require_patient_owner),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.set_memory_approval(
+        user_id=current_user.id,
+        user_email=current_user.email,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        new_status="approved",
+        note=payload.note,
+    )
+
+
+@router.post("/patients/{patient_id}/memories/{memory_id}/reject", response_model=MemoryRead)
+def reject_memory(
+    patient_id: str,
+    memory_id: str,
+    payload: MemoryApprovalRequest = Body(default_factory=MemoryApprovalRequest),
+    _owner: dict = Depends(require_patient_owner),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.set_memory_approval(
+        user_id=current_user.id,
+        user_email=current_user.email,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        new_status="rejected",
+        note=payload.note,
+    )
+
+
+@router.post("/patients/{patient_id}/memories/{memory_id}/unpublish", response_model=MemoryRead)
+def unpublish_memory(
+    patient_id: str,
+    memory_id: str,
+    payload: MemoryApprovalRequest = Body(default_factory=MemoryApprovalRequest),
+    _owner: dict = Depends(require_patient_owner),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.set_memory_approval(
+        user_id=current_user.id,
+        user_email=current_user.email,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        new_status="pending_review",
+        note=payload.note,
+    )
+
+
+@router.delete(
+    "/patients/{patient_id}/memories/{memory_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_memory(
+    patient_id: str,
+    memory_id: str,
+    _owner: dict = Depends(require_patient_owner),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    service.delete_memory(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Media Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/memories/upload-intent",
+    response_model=UploadIntentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_upload_intent(
+    payload: UploadIntentRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.create_upload_intent(user_id=current_user.id, payload=payload)
+
+
+@router.post(
+    "/patients/{patient_id}/memories/{memory_id}/media/{media_id}/confirm",
+    response_model=UploadConfirmResponse,
+)
+def confirm_media_upload(
+    patient_id: str,
+    memory_id: str,
+    media_id: str,
+    payload: UploadConfirmRequest = Body(default_factory=UploadConfirmRequest),
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    media, thumbnail_verified = service.confirm_media_upload(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        media_id=media_id,
+        has_thumbnail=payload.has_thumbnail,
+    )
+    return UploadConfirmResponse(media=media, thumbnail_verified=thumbnail_verified)
+
+
+@router.get(
+    "/patients/{patient_id}/memories/{memory_id}/media/{media_id}",
+    response_model=MemoryMediaRead,
+)
+def get_media(
+    patient_id: str,
+    memory_id: str,
+    media_id: str,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.get_media(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        media_id=media_id,
+    )
+
+
+@router.patch(
+    "/patients/{patient_id}/memories/{memory_id}/media/{media_id}",
+    response_model=MemoryMediaRead,
+)
+def update_media_metadata(
+    patient_id: str,
+    memory_id: str,
+    media_id: str,
+    payload: MemoryMediaMetadataUpdate,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.update_media_metadata(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        media_id=media_id,
+        payload=payload,
+    )
+
+
+@router.post(
+    "/patients/{patient_id}/memories/{memory_id}/media/{media_id}/thumbnail/retry",
+    response_model=MemoryMediaRead,
+)
+def retry_thumbnail(
+    patient_id: str,
+    memory_id: str,
+    media_id: str,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.retry_thumbnail(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        media_id=media_id,
+    )
+
+
+@router.delete(
+    "/patients/{patient_id}/memories/{memory_id}/media/{media_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_media(
+    patient_id: str,
+    memory_id: str,
+    media_id: str,
+    _owner: dict = Depends(require_patient_owner),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    service.delete_media(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+        media_id=media_id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# AI Suggestion Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/patients/{patient_id}/memories/{memory_id}/suggestions",
+    response_model=list[SuggestionRead],
+)
+def list_suggestions(
+    patient_id: str,
+    memory_id: str,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.list_suggestions(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+    )
+
+
+@router.post(
+    "/patients/{patient_id}/suggestions/{suggestion_id}/approve",
+    response_model=SuggestionRead,
+)
+def approve_suggestion(
+    patient_id: str,
+    suggestion_id: str,
+    payload: SuggestionSingleReviewRequest,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    results = service.review_suggestions(
+        user_id=current_user.id,
+        user_email=current_user.email,
+        patient_id=patient_id,
+        action="approve",
+        items=[
+            SuggestionReviewItem(
+                suggestion_id=suggestion_id,
+                version=payload.version,
+                edits=payload.edits,
+                review_note=payload.review_note,
+            )
+        ],
+    )
+    return results[0]
+
+
+@router.post(
+    "/patients/{patient_id}/suggestions/{suggestion_id}/reject",
+    response_model=SuggestionRead,
+)
+def reject_suggestion(
+    patient_id: str,
+    suggestion_id: str,
+    payload: SuggestionSingleReviewRequest,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    results = service.review_suggestions(
+        user_id=current_user.id,
+        user_email=current_user.email,
+        patient_id=patient_id,
+        action="reject",
+        items=[
+            SuggestionReviewItem(
+                suggestion_id=suggestion_id,
+                version=payload.version,
+                edits=None,
+                review_note=payload.review_note,
+            )
+        ],
+    )
+    return results[0]
+
+
+@router.post(
+    "/patients/{patient_id}/suggestions/bulk-review",
+    response_model=list[SuggestionRead],
+)
+def bulk_review_suggestions(
+    patient_id: str,
+    payload: BulkSuggestionReviewRequest,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.review_suggestions(
+        user_id=current_user.id,
+        user_email=current_user.email,
+        patient_id=patient_id,
+        action=payload.action,
+        items=payload.items,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Collection Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/patients/{patient_id}/collections",
+    response_model=CollectionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_collection(
+    patient_id: str,
+    payload: CollectionCreate,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.create_collection(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        payload=payload,
+    )
+
+
+@router.get("/patients/{patient_id}/collections", response_model=list[CollectionRead])
+def list_collections(
+    patient_id: str,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.list_collections(user_id=current_user.id, patient_id=patient_id)
+
+
+@router.patch(
+    "/patients/{patient_id}/collections/{collection_id}",
+    response_model=CollectionRead,
+)
+def update_collection(
+    patient_id: str,
+    collection_id: str,
+    payload: CollectionUpdate,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.update_collection(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        collection_id=collection_id,
+        payload=payload,
+    )
+
+
+@router.delete(
+    "/patients/{patient_id}/collections/{collection_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_collection(
+    patient_id: str,
+    collection_id: str,
+    _owner: dict = Depends(require_patient_owner),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    service.delete_collection(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        collection_id=collection_id,
+    )
+
+
+@router.post(
+    "/patients/{patient_id}/collections/{collection_id}/items",
+    response_model=CollectionItemRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_collection_item(
+    patient_id: str,
+    collection_id: str,
+    payload: CollectionItemCreate,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    return service.add_collection_item(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        collection_id=collection_id,
+        payload=payload,
+    )
+
+
+@router.delete(
+    "/patients/{patient_id}/collections/{collection_id}/items/{memory_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_collection_item(
+    patient_id: str,
+    collection_id: str,
+    memory_id: str,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    service.remove_collection_item(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        collection_id=collection_id,
+        memory_id=memory_id,
+    )

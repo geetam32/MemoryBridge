@@ -2,7 +2,9 @@ from fastapi import Depends, Header
 
 from app.core.errors import AppError
 from app.core.security import AuthenticatedUser, verify_supabase_token
+from app.repositories.memory_repository import MemoryRepository
 from app.repositories.patient_repository import PatientRepository
+from app.services.memory_service import MemoryService
 from app.services.patient_service import PatientService
 
 
@@ -14,6 +16,17 @@ def get_patient_service(
     repo: PatientRepository = Depends(get_patient_repository),
 ) -> PatientService:
     return PatientService(repo=repo)
+
+
+def get_memory_repository() -> MemoryRepository:
+    return MemoryRepository()
+
+
+def get_memory_service(
+    memory_repo: MemoryRepository = Depends(get_memory_repository),
+    patient_repo: PatientRepository = Depends(get_patient_repository),
+) -> MemoryService:
+    return MemoryService(memory_repo=memory_repo, patient_repo=patient_repo)
 
 
 def get_current_user(

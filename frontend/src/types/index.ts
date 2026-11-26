@@ -6,6 +6,13 @@ export type ApprovalStatus = 'pending_review' | 'approved' | 'rejected';
 
 export type MediaType = 'image' | 'audio' | 'video' | 'story';
 
+export interface CaregiverProfile {
+  id: string;
+  display_name: string;
+  email: string | null;
+  created_at: string | null;
+}
+
 export interface AccessibilityPreferences {
   large_text: boolean;
   high_contrast: boolean;
@@ -91,3 +98,34 @@ export interface InsightPoint {
   sessions: number;
   avgMinutes: number;
 }
+
+export type {
+  ApiErrorEnvelope,
+  BulkSuggestionReviewRequest,
+  CollectionCreate,
+  CollectionItemCreate,
+  CollectionItemRead,
+  CollectionRead,
+  CollectionUpdate,
+  MediaAssetType,
+  MemoryApprovalRequest,
+  MemoryCategory,
+  MemoryCreate,
+  MemoryLanguage,
+  MemoryMediaMetadataUpdate,
+  MemoryMediaRead,
+  MemoryRead,
+  MemoryUpdate,
+  ReviewAction,
+  SuggestionRead,
+  SuggestionReviewItem,
+  SuggestionSingleReviewRequest,
+  SuggestionStatus,
+  SuggestionType,
+  ThumbnailStatus,
+  UploadConfirmRequest,
+  UploadConfirmResponse,
+  UploadIntentRequest,
+  UploadIntentResponse,
+  UploadStatus,
+} from '../features/caregiver/memory-library/memoryTypes';

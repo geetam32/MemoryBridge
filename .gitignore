@@ -1,15 +1,26 @@
-# Dependencies
+# Dependencies and build outputs
 node_modules/
 dist/
+*.tsbuildinfo
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
 
-# Environment files
+# Environment files and sensitive configuration
 .env
 .env.*
+*.env
+*.env.*
+*.env.txt
+*env.txt
+memorybridgebackend.env.txt
+*.local
 !.env.example
+*service-account*.json
+*credentials*.json
+*.pem
+*.key
 
 # Logs and temporary media
 *.log

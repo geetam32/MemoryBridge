@@ -4,6 +4,7 @@ import { PatientLayout } from '../components/layout/PatientLayout';
 import { LandingPage } from '../features/auth/LandingPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { RequireCaregiver } from '../features/auth/RequireCaregiver';
 import { DashboardPage } from '../features/caregiver/dashboard/DashboardPage';
 import { InsightsPage } from '../features/caregiver/insights/InsightsPage';
 import { MemoryLibraryPage } from '../features/caregiver/memory-library/MemoryLibraryPage';
@@ -21,7 +22,11 @@ export const router = createBrowserRouter([
   { path: '/register', element: <RegisterPage /> },
   {
     path: '/caregiver',
-    element: <CaregiverLayout />,
+    element: (
+      <RequireCaregiver>
+        <CaregiverLayout />
+      </RequireCaregiver>
+    ),
     children: [
       { index: true, element: <Navigate to="/caregiver/dashboard" replace /> },
       { path: 'dashboard', element: <DashboardPage /> },

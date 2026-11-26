@@ -8,9 +8,11 @@ import {
   Settings,
   UserCheck,
 } from 'lucide-react';
+import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { APP_CONFIG } from '../../app/config';
 import { useAppContext } from '../../app/providers';
+import { SAMPLE_PATIENTS } from '../../data/sampleData';
 import { useAuth } from '../../features/auth/useAuth';
 import { usePatientsQuery } from '../../features/caregiver/patient-profile/usePatients';
 import { Button } from '../ui/Button';
@@ -21,6 +23,19 @@ export function CaregiverLayout() {
   const { user, signOut } = useAuth();
   const { data: apiPatients, isLoading: patientsLoading } = usePatientsQuery();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!user) {
+      if (selectedPatientId !== SAMPLE_PATIENTS[0].id) {
+        setSelectedPatientId(SAMPLE_PATIENTS[0].id);
+      }
+      return;
+    }
+
+    if (apiPatients && apiPatients.length > 0 && !apiPatients.some((p) => p.id === selectedPatientId)) {
+      setSelectedPatientId(apiPatients[0].id);
+    }
+  }, [user, apiPatients, selectedPatientId, setSelectedPatientId]);
 
   const navItems = [
     { to: '/caregiver/dashboard', label: t.navDashboard, icon: LayoutDashboard },

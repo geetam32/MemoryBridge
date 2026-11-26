@@ -9,10 +9,12 @@ function renderWithAuth(authOverrides: Partial<AuthContextValue>) {
   const value: AuthContextValue = {
     session: null,
     user: null,
+    caregiver: null,
     loading: false,
     signIn: async () => {},
     signUp: async () => ({ needsEmailConfirmation: false }),
     signOut: async () => {},
+    refreshProfile: async () => {},
     ...authOverrides,
   };
 
@@ -47,5 +49,12 @@ describe('RequireCaregiver', () => {
       loading: false,
     });
     expect(screen.getByText('Protected Caregiver Dashboard')).toBeInTheDocument();
+  });
+
+  it('renders loading indicator while authentication is resolving', () => {
+    renderWithAuth({ user: null, loading: true });
+    expect(screen.getByLabelText('Loading content')).toBeInTheDocument();
+    expect(screen.queryByText('Login Screen')).not.toBeInTheDocument();
+    expect(screen.queryByText('Protected Caregiver Dashboard')).not.toBeInTheDocument();
   });
 });
