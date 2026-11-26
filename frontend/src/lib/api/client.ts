@@ -32,11 +32,11 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   } = await supabase.auth.getSession();
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init.headers as Record<string, string> | undefined),
   };
 
-  if (session?.access_token) {
+  if (session?.access_token && !headers.Authorization) {
     headers.Authorization = `Bearer ${session.access_token}`;
   }
 
@@ -45,7 +45,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     headers,
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && !headers['X-Session-Token']) {
     await supabase.auth.signOut();
   }
 

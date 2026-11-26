@@ -1,1 +1,317 @@
-# Reminiscence session routes (placeholder)
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import datetime, timezone
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Header, Query, status
+from pydantic import BaseModel, Field
+
+from app.api.deps import get_current_user, get_memory_repository, get_patient_repository, require_patient_access
+from app.core.errors import AppError
+from app.core.security import AuthenticatedUser, verify_supabase_token
+from app.repositories.memory_repository import MemoryRepository
+from app.repositories.patient_repository import PatientRepository, get_supabase_admin
+
+router = APIRouter(tags=["sessions"])
+
+
+def _hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+class SessionCreate(BaseModel):
+    patient_id: str
+    collection_id: str | None = None
+    title: str = Field(default="Guided Reminiscence Session", min_length=1, max_length=160)
+    language: Literal["en", "te", "mixed"] = "en"
+
+
+class SessionUpdate(BaseModel):
+    status: Literal["active", "paused", "completed"]
+
+
+class SessionActivityCreate(BaseModel):
+    memory_id: str | None = None
+    activity_type: Literal["view_memory", "play_audio", "voice_turn", "watch_video", "pause", "resume"]
+    duration_seconds: int = Field(default=0, ge=0, le=86400)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ObservationCreate(BaseModel):
+    session_id: str | None = None
+    note: str = Field(min_length=1, max_length=2000)
+
+
+def authorize_session_access(
+    *,
+    session_id: str,
+    authorization: str | None = None,
+    x_session_token: str | None = None,
+    token_query: str | None = None,
+) -> dict[str, Any]:
+    """Verify either an authenticated caregiver with patient access OR a valid patient session token."""
+    raw_session_token = x_session_token or token_query
+    has_bearer = bool(authorization and authorization.lower().startswith("bearer "))
+    if not raw_session_token and not has_bearer:
+        raise AppError(401, "UNAUTHENTICATED", "Valid caregiver login or session token is required.")
+
+    sb = get_supabase_admin()
+    res = sb.table("reminiscence_sessions").select("*").eq("id", session_id).limit(1).execute()
+    if not res.data:
+        raise AppError(404, "SESSION_NOT_FOUND", "Reminiscence session not found.")
+    session_row = res.data[0]
+
+    # 1. Check patient session token first if provided
+    if raw_session_token:
+        if _hash_token(raw_session_token) == session_row.get("access_token_hash"):
+            return session_row
+        raise AppError(401, "INVALID_SESSION_TOKEN", "Session access token is invalid.")
+
+    # 2. Fall back to caregiver Bearer JWT + patient access check
+    if authorization and authorization.lower().startswith("bearer "):
+        jwt_token = authorization.split(" ", 1)[1].strip()
+        user = verify_supabase_token(jwt_token)
+        access = PatientRepository().get_active_access(user.id, session_row["patient_id"])
+        if not access:
+            raise AppError(403, "FORBIDDEN_PATIENT", "You do not have access to this patient's session.")
+        return session_row
+
+    raise AppError(401, "UNAUTHENTICATED", "Valid caregiver login or session token is required.")
+
+
+@router.post("/sessions", status_code=status.HTTP_201_CREATED)
+def create_session(
+    payload: SessionCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    patient_repo: PatientRepository = Depends(get_patient_repository),
+):
+    access = patient_repo.get_active_access(current_user.id, payload.patient_id)
+    if not access:
+        raise AppError(404, "PATIENT_NOT_FOUND", "Patient not found.")
+
+    raw_token = secrets.token_urlsafe(32)
+    sb = get_supabase_admin()
+    row = {
+        "patient_id": payload.patient_id,
+        "collection_id": payload.collection_id,
+        "title": payload.title.strip(),
+        "language": payload.language,
+        "status": "active",
+        "access_token_hash": _hash_token(raw_token),
+        "created_by": current_user.id,
+    }
+    res = sb.table("reminiscence_sessions").insert(row).execute()
+    created = res.data[0]
+    created.pop("access_token_hash", None)
+    return {**created, "patient_access_token": raw_token}
+
+
+@router.get("/patients/{patient_id}/sessions")
+def list_sessions(
+    patient_id: str,
+    _access: dict = Depends(require_patient_access),
+):
+    sb = get_supabase_admin()
+    res = (
+        sb.table("reminiscence_sessions")
+        .select("id, patient_id, collection_id, title, language, status, started_at, ended_at, created_by, created_at, updated_at")
+        .eq("patient_id", patient_id)
+        .order("started_at", desc=True)
+        .limit(50)
+        .execute()
+    )
+    return res.data or []
+
+
+@router.get("/sessions/{session_id}")
+def get_session(
+    session_id: str,
+    authorization: str | None = Header(default=None),
+    x_session_token: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+):
+    session_row = authorize_session_access(
+        session_id=session_id,
+        authorization=authorization,
+        x_session_token=x_session_token,
+        token_query=token,
+    )
+    sb = get_supabase_admin()
+    patient_res = sb.table("patients").select("id, display_name, preferred_language, accessibility_preferences").eq("id", session_row["patient_id"]).limit(1).execute()
+    acts_res = sb.table("session_activities").select("*").eq("session_id", session_id).order("created_at", desc=True).limit(50).execute()
+    safe_session = {k: v for k, v in session_row.items() if k != "access_token_hash"}
+    return {
+        "session": safe_session,
+        "patient": patient_res.data[0] if patient_res.data else None,
+        "activities": acts_res.data or [],
+    }
+
+
+@router.patch("/sessions/{session_id}")
+def update_session(
+    session_id: str,
+    payload: SessionUpdate,
+    authorization: str | None = Header(default=None),
+    x_session_token: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+):
+    authorize_session_access(
+        session_id=session_id,
+        authorization=authorization,
+        x_session_token=x_session_token,
+        token_query=token,
+    )
+    update_data: dict[str, Any] = {"status": payload.status}
+    if payload.status == "completed":
+        update_data["ended_at"] = datetime.now(timezone.utc).isoformat()
+    sb = get_supabase_admin()
+    res = sb.table("reminiscence_sessions").update(update_data).eq("id", session_id).execute()
+    row = res.data[0]
+    row.pop("access_token_hash", None)
+    return row
+
+
+@router.post("/sessions/{session_id}/activities", status_code=status.HTTP_201_CREATED)
+def record_session_activity(
+    session_id: str,
+    payload: SessionActivityCreate,
+    authorization: str | None = Header(default=None),
+    x_session_token: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+):
+    session_row = authorize_session_access(
+        session_id=session_id,
+        authorization=authorization,
+        x_session_token=x_session_token,
+        token_query=token,
+    )
+    sb = get_supabase_admin()
+    res = sb.table("session_activities").insert(
+        {
+            "session_id": session_id,
+            "patient_id": session_row["patient_id"],
+            "memory_id": payload.memory_id,
+            "activity_type": payload.activity_type,
+            "duration_seconds": payload.duration_seconds,
+            "metadata": payload.metadata,
+        }
+    ).execute()
+    return res.data[0]
+
+
+@router.get("/sessions/{session_id}/memories")
+def get_patient_session_memories(
+    session_id: str,
+    authorization: str | None = Header(default=None),
+    x_session_token: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+    memory_repo: MemoryRepository = Depends(get_memory_repository),
+):
+    """Return ONLY caregiver-approved memories & approved AI videos with short-lived signed URLs."""
+    session_row = authorize_session_access(
+        session_id=session_id,
+        authorization=authorization,
+        x_session_token=x_session_token,
+        token_query=token,
+    )
+    patient_id = session_row["patient_id"]
+    sb = get_supabase_admin()
+
+    # Fetch only approved memories
+    mem_res = (
+        sb.table("memories")
+        .select("*")
+        .eq("patient_id", patient_id)
+        .eq("approval_status", "approved")
+        .order("event_date", desc=True)
+        .limit(50)
+        .execute()
+    )
+    memories = mem_res.data or []
+    if memories:
+        mem_ids = [m["id"] for m in memories]
+        media_res = (
+            sb.table("memory_media")
+            .select("*")
+            .in_("memory_id", mem_ids)
+            .eq("upload_status", "uploaded")
+            .order("sort_order")
+            .execute()
+        )
+        media_by_mem: dict[str, list[dict[str, Any]]] = {}
+        for asset in media_res.data or []:
+            signed_url = None
+            thumb_url = None
+            try:
+                s = sb.storage.from_(asset["storage_bucket"]).create_signed_url(asset["storage_path"], 900)
+                signed_url = s.get("signedURL") or s.get("signedUrl")
+                if asset.get("thumbnail_path") and asset.get("thumbnail_bucket"):
+                    t = sb.storage.from_(asset["thumbnail_bucket"]).create_signed_url(asset["thumbnail_path"], 900)
+                    thumb_url = t.get("signedURL") or t.get("signedUrl")
+            except Exception:
+                pass
+            media_by_mem.setdefault(asset["memory_id"], []).append(
+                {**asset, "signed_url": signed_url, "thumbnail_url": thumb_url}
+            )
+        for m in memories:
+            m["media"] = media_by_mem.get(m["id"], [])
+
+    # Fetch only caregiver-approved AI videos
+    vid_res = (
+        sb.table("video_jobs")
+        .select("id, title, provider, approval_status, output_bucket, output_path, created_at")
+        .eq("patient_id", patient_id)
+        .eq("status", "ready")
+        .eq("approval_status", "approved")
+        .order("created_at", desc=True)
+        .execute()
+    )
+    videos = []
+    for v in vid_res.data or []:
+        if v.get("output_bucket") and v.get("output_path"):
+            try:
+                s = sb.storage.from_(v["output_bucket"]).create_signed_url(v["output_path"], 900)
+                v["signed_url"] = s.get("signedURL") or s.get("signedUrl")
+            except Exception:
+                v["signed_url"] = None
+        videos.append(v)
+
+    return {"memories": memories, "approved_videos": videos}
+
+
+@router.get("/patients/{patient_id}/observations")
+def list_observations(
+    patient_id: str,
+    _access: dict = Depends(require_patient_access),
+):
+    sb = get_supabase_admin()
+    res = (
+        sb.table("caregiver_observations")
+        .select("*")
+        .eq("patient_id", patient_id)
+        .order("created_at", desc=True)
+        .limit(50)
+        .execute()
+    )
+    return res.data or []
+
+
+@router.post("/patients/{patient_id}/observations", status_code=status.HTTP_201_CREATED)
+def create_observation(
+    patient_id: str,
+    payload: ObservationCreate,
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    sb = get_supabase_admin()
+    res = sb.table("caregiver_observations").insert(
+        {
+            "patient_id": patient_id,
+            "session_id": payload.session_id,
+            "author_id": current_user.id,
+            "note": payload.note.strip(),
+        }
+    ).execute()
+    return res.data[0]

@@ -46,10 +46,11 @@ export function AsyncStateBar({ status, onSimulate }: AsyncStateControlsProps) {
   );
 }
 
-export function AsyncLoadingBlock() {
+export function AsyncLoadingBlock({ label }: { label?: string } = {}) {
   return (
-    <Card aria-busy="true" aria-label="Loading content">
+    <Card aria-busy="true" aria-label={label || 'Loading content'}>
       <div style={{ display: 'grid', gap: '14px' }}>
+        {label && <span style={{ fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>{label}</span>}
         <Skeleton height="24px" width="42%" />
         <Skeleton height="16px" width="78%" />
         <Skeleton height="140px" borderRadius="var(--radius-md)" />
@@ -63,7 +64,7 @@ export function AsyncErrorBlock({
   onRetry,
 }: {
   message: string;
-  onRetry: () => void;
+  onRetry?: () => void;
 }) {
   return (
     <Card
@@ -85,10 +86,12 @@ export function AsyncErrorBlock({
           <span>{message}</span>
         </div>
       </div>
-      <Button variant="secondary" size="sm" onClick={onRetry}>
-        <RefreshCw size={16} />
-        Retry
-      </Button>
+      {onRetry && (
+        <Button variant="secondary" size="sm" onClick={onRetry}>
+          <RefreshCw size={16} />
+          Retry
+        </Button>
+      )}
     </Card>
   );
 }

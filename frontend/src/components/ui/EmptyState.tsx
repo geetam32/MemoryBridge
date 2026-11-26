@@ -1,8 +1,9 @@
+import { Inbox } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card } from './Card';
 
 interface EmptyStateProps {
-  icon: ReactNode;
+  icon?: ReactNode;
   title: string;
   description: string;
   action?: ReactNode;
@@ -32,7 +33,7 @@ export function EmptyState({ icon, title, description, action }: EmptyStateProps
           placeItems: 'center',
         }}
       >
-        {icon}
+        {icon ?? <Inbox size={24} aria-hidden="true" />}
       </div>
       <h3 style={{ margin: 0, fontSize: '1.125rem' }}>{title}</h3>
       <p style={{ margin: 0, color: 'var(--color-text-secondary)', maxWidth: '420px' }}>

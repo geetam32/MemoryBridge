@@ -12,8 +12,6 @@ import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Modal } from '../../../components/ui/Modal';
 import type { ApiPatient } from '../../../types';
-import { useAppContext } from '../../../app/providers';
-import { useAuth } from '../../auth/useAuth';
 import {
   useCreatePatientMutation,
   usePatientsQuery,
@@ -32,28 +30,11 @@ const patientSchema = z.object({
 });
 
 export function PatientProfilePage() {
-  const { user } = useAuth();
-  const { patients: samplePatients } = useAppContext();
   const { data: apiPatients, isLoading, isError, error, refetch } = usePatientsQuery();
   const createMutation = useCreatePatientMutation();
   const updateMutation = useUpdatePatientMutation();
 
-  const patients: ApiPatient[] | undefined = user
-    ? apiPatients
-    : samplePatients.map((p) => ({
-        id: p.id,
-        display_name: p.displayName,
-        preferred_language: p.preferredLanguage,
-        accessibility_preferences: {
-          large_text: true,
-          high_contrast: false,
-          reduced_motion: false,
-          notes: p.accessibilityNotes,
-        },
-        created_by: 'preview',
-        created_at: '',
-        updated_at: '',
-      }));
+  const patients: ApiPatient[] | undefined = apiPatients;
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingPatient, setEditingPatient] = useState<ApiPatient | null>(null);

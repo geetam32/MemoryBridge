@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: memorybridge-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_NAME
+        value: MemoryBridge
+      - key: APP_ENV
+        value: production
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_STT_API_KEY
+        sync: false
+      - key: GEMINI_STT_MODEL
+        value: gemini-3.5-transcribe
+      - key: GEMINI_TTS_MODEL
+        value: gemini-3.8-flash-tts
+      - key: MAGIC_HOUR_API_KEY
+        sync: false
+      - key: REPLICATE_API_TOKEN
+        sync: false
+
+  - type: worker
+    name: memorybridge-video-worker
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.workers.video_worker
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MAGIC_HOUR_API_KEY
+        sync: false
+      - key: REPLICATE_API_TOKEN
+        sync: false

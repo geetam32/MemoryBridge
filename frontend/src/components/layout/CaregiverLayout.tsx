@@ -12,22 +12,21 @@ import { useEffect } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { APP_CONFIG } from '../../app/config';
 import { useAppContext } from '../../app/providers';
-import { SAMPLE_PATIENTS } from '../../data/sampleData';
 import { useAuth } from '../../features/auth/useAuth';
 import { usePatientsQuery } from '../../features/caregiver/patient-profile/usePatients';
 import { Button } from '../ui/Button';
 import { LanguageToggle } from '../ui/LanguageToggle';
 
 export function CaregiverLayout() {
-  const { t, patients: samplePatients, selectedPatientId, setSelectedPatientId } = useAppContext();
+  const { t, selectedPatientId, setSelectedPatientId } = useAppContext();
   const { user, signOut } = useAuth();
   const { data: apiPatients, isLoading: patientsLoading } = usePatientsQuery();
   const navigate = useNavigate();
 
   useEffect(() => {
     if (!user) {
-      if (selectedPatientId !== SAMPLE_PATIENTS[0].id) {
-        setSelectedPatientId(SAMPLE_PATIENTS[0].id);
+      if (selectedPatientId !== '') {
+        setSelectedPatientId('');
       }
       return;
     }
@@ -137,7 +136,7 @@ export function CaregiverLayout() {
           <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-info-text)' }}>
             Simplified Patient Mode
           </div>
-          <Link to="/experience/demo" style={{ textDecoration: 'none' }}>
+          <Link to="/caregiver/sessions" style={{ textDecoration: 'none' }}>
             <Button variant="primary" size="sm" style={{ width: '100%' }}>
               <UserCheck size={16} aria-hidden="true" />
               {t.navPatientMode}
@@ -187,25 +186,6 @@ export function CaregiverLayout() {
                 {apiPatients.map((patient) => (
                   <option key={patient.id} value={patient.id}>
                     {patient.display_name} ({patient.preferred_language.toUpperCase()})
-                  </option>
-                ))}
-              </select>
-            ) : !user ? (
-              <select
-                id="patient-selector"
-                value={selectedPatientId}
-                onChange={(e) => setSelectedPatientId(e.target.value)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-white)',
-                  fontWeight: 600,
-                }}
-              >
-                {samplePatients.map((patient) => (
-                  <option key={patient.id} value={patient.id}>
-                    {patient.displayName} ({patient.relationship})
                   </option>
                 ))}
               </select>

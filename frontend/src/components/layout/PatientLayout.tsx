@@ -11,7 +11,7 @@ import { LanguageToggle } from '../ui/LanguageToggle';
  * large touch targets, high contrast, and always-visible Pause / Stop controls.
  */
 export function PatientLayout() {
-  const { t, selectedPatient } = useAppContext();
+  const { t } = useAppContext();
   const [paused, setPaused] = useState(false);
   const navigate = useNavigate();
 
@@ -47,7 +47,7 @@ export function PatientLayout() {
               color: 'var(--color-text-secondary)',
             }}
           >
-            • {selectedPatient.displayName}
+            • Guided Reminiscence
           </span>
         </div>
 

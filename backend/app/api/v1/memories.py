@@ -508,3 +508,76 @@ def remove_collection_item(
         collection_id=collection_id,
         memory_id=memory_id,
     )
+
+
+@router.post(
+    "/patients/{patient_id}/memories/{memory_id}/organise",
+    response_model=list[SuggestionRead],
+    status_code=status.HTTP_201_CREATED,
+)
+def organise_memory_with_curator(
+    patient_id: str,
+    memory_id: str,
+    caregiver_context: str = Body(default="", embed=True),
+    _access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: MemoryService = Depends(get_memory_service),
+):
+    """Run Agent 1 (Memory Curator) on a memory and persist pending-review AI suggestions."""
+    from app.agents.orchestrator import orchestrator
+    from app.repositories.patient_repository import get_supabase_admin
+
+    mem = service.get_memory(user_id=current_user.id, patient_id=patient_id, memory_id=memory_id)
+    sb = get_supabase_admin()
+
+    image_bytes = None
+    mime_type = None
+    media_id = None
+    img_asset = next((a for a in mem.media if a.media_type == "image" and a.upload_status == "uploaded"), None)
+    if img_asset:
+        media_id = img_asset.id
+        mime_type = img_asset.mime_type
+        try:
+            image_bytes = sb.storage.from_(img_asset.storage_bucket).download(img_asset.storage_path)
+        except Exception:
+            image_bytes = None
+
+    suggestion_payload, model_used, _latency = orchestrator.run_memory_curator(
+        image_bytes=image_bytes,
+        mime_type=mime_type,
+        caregiver_context=caregiver_context or mem.caption or mem.story_text or "",
+        existing_title=mem.title,
+    )
+
+    inserted = (
+        sb.table("memory_ai_suggestions")
+        .insert(
+            {
+                "memory_id": memory_id,
+                "patient_id": patient_id,
+                "media_id": media_id,
+                "provider": "gemini",
+                "model": model_used,
+                "suggestion_type": "metadata_bundle",
+                "suggestion_json": suggestion_payload.model_dump(),
+                "review_status": "pending_review",
+            }
+        )
+        .execute()
+    )
+
+    try:
+        sb.table("notifications").insert(
+            {
+                "caregiver_id": current_user.id,
+                "patient_id": patient_id,
+                "kind": "memory_review",
+                "title": "AI Memory Curator suggestions ready",
+                "message": f"New pending suggestions for '{mem.title}' are ready for your review.",
+                "link_path": f"/caregiver/memories/{memory_id}",
+            }
+        ).execute()
+    except Exception:
+        pass
+
+    return [SuggestionRead.model_validate(row) for row in (inserted.data or [])]

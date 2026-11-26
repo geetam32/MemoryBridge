@@ -1,11 +1,15 @@
 import type { ReactNode } from 'react';
 
+type BadgeTone = 'lavender' | 'cyan' | 'mint' | 'peach' | 'grey';
+type BadgeVariant = 'approved' | 'pending' | 'rejected';
+
 interface BadgeProps {
-  tone?: 'lavender' | 'cyan' | 'mint' | 'peach' | 'grey';
+  tone?: BadgeTone;
+  variant?: BadgeVariant;
   children: ReactNode;
 }
 
-const badgeTones: Record<NonNullable<BadgeProps['tone']>, React.CSSProperties> = {
+const badgeTones: Record<BadgeTone, React.CSSProperties> = {
   lavender: { background: 'var(--color-soft-lavender)', color: '#322673' },
   cyan: { background: 'var(--color-pastel-cyan)', color: 'var(--color-info-text)' },
   mint: { background: 'var(--color-mint)', color: 'var(--color-success-text)' },
@@ -13,7 +17,14 @@ const badgeTones: Record<NonNullable<BadgeProps['tone']>, React.CSSProperties> =
   grey: { background: 'var(--color-light-grey)', color: 'var(--color-text-primary)' },
 };
 
-export function Badge({ tone = 'grey', children }: BadgeProps) {
+const variantMap: Record<BadgeVariant, BadgeTone> = {
+  approved: 'mint',
+  pending: 'peach',
+  rejected: 'grey',
+};
+
+export function Badge({ tone, variant, children }: BadgeProps) {
+  const resolvedTone: BadgeTone = tone ?? (variant ? variantMap[variant] : 'grey');
   return (
     <span
       style={{
@@ -25,7 +36,7 @@ export function Badge({ tone = 'grey', children }: BadgeProps) {
         fontSize: '0.8rem',
         fontWeight: 600,
         lineHeight: 1.4,
-        ...badgeTones[tone],
+        ...badgeTones[resolvedTone],
       }}
     >
       {children}
