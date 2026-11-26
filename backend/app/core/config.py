@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     MAGIC_HOUR_API_KEY: str = ""
     REPLICATE_API_TOKEN: str = ""
     IMAGE_TO_VIDEO_PROVIDER: str = "magichour"  # "magichour" | "replicate"
-    REPLICATE_I2V_MODEL: str = "wan-video/wan-2.1-i2v-480p"
+    REPLICATE_I2V_MODEL: str = "wan-video/wan-2.2-i2v-fast"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

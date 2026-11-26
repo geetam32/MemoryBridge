@@ -77,7 +77,7 @@ class MagicHourProvider:
                     "name": name[:120],
                     "model": "ltx-2.5",
                     "resolution": resolution,
-                    "duration": duration,
+                    "end_seconds": float(duration),
                     "audio": False,
                     "assets": {"image_file_path": file_path},
                     "style": {"prompt": prompt[:500]},
