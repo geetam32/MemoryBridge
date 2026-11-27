@@ -68,7 +68,7 @@ export function LandingPage() {
                   <ArrowRight size={18} aria-hidden="true" />
                 </Button>
               </Link>
-              <Link to="/experience/demo">
+              <Link to="/caregiver/sessions">
                 <Button size="lg" variant="soft">
                   {t.tryPatientPreview}
                 </Button>
