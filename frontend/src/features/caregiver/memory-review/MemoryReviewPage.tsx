@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Check, Sparkles, Upload, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AsyncErrorBlock, AsyncLoadingBlock, SuccessBanner } from '../../../components/ui/AsyncStateBar';
@@ -9,6 +9,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import {
   useApproveMemoryMutation,
   useBulkReviewSuggestionsMutation,
+  useConfirmUploadMutation,
   useMemoryQuery,
   useOrganiseMemoryMutation,
   useRejectMemoryMutation,
@@ -16,8 +17,9 @@ import {
   useSuggestionsQuery,
   useUnpublishMemoryMutation,
   useUpdateMemoryMutation,
+  useUploadIntentMutation,
 } from '../../../lib/api/hooks';
-import type { MemoryCategory } from '../memory-library/memoryTypes';
+import type { MediaAssetType, MemoryCategory } from '../memory-library/memoryTypes';
 import { useActivePatient } from '../patient-profile/useActivePatient';
 
 const CATEGORIES: MemoryCategory[] = ['Family', 'Celebration', 'Travel', 'Daily life'];
@@ -36,6 +38,10 @@ export function MemoryReviewPage() {
   const unpublishMemory = useUnpublishMemoryMutation(activePatientId, id);
   const reviewSuggestion = useReviewSuggestionMutation(activePatientId, id);
   const bulkReview = useBulkReviewSuggestionsMutation(activePatientId, id);
+  const uploadIntent = useUploadIntentMutation(activePatientId);
+  const confirmUpload = useConfirmUploadMutation(activePatientId);
+
+  const [uploadingMedia, setUploadingMedia] = useState(false);
 
   const [editTitle, setEditTitle] = useState<string | null>(null);
   const [editCaption, setEditCaption] = useState<string | null>(null);
@@ -146,6 +152,59 @@ export function MemoryReviewPage() {
             )}
             {primaryMedia?.signed_url && primaryMedia.media_type === 'audio' && (
               <audio controls src={primaryMedia.signed_url} style={{ width: '100%' }} />
+            )}
+            {mem.media.length === 0 && (
+              <div style={{ padding: '14px', borderRadius: 'var(--radius-md)', background: 'var(--color-light-peach)', display: 'grid', gap: '10px' }}>
+                <strong>No image/media attached yet.</strong>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <Upload size={16} aria-hidden="true" />
+                  <input
+                    type="file"
+                    accept="image/*,video/*,audio/*"
+                    disabled={uploadingMedia}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file || !activePatientId) return;
+                      setErrMsg(null);
+                      setUploadingMedia(true);
+                      try {
+                        const mime = file.type || 'image/jpeg';
+                        const mediaType: MediaAssetType = mime.startsWith('video/')
+                          ? 'video'
+                          : mime.startsWith('audio/')
+                          ? 'audio'
+                          : 'image';
+                        const intent = await uploadIntent.mutateAsync({
+                          patient_id: activePatientId,
+                          memory_id: mem.id,
+                          media_type: mediaType,
+                          original_filename: file.name,
+                          mime_type_hint: mime,
+                          file_size_hint: file.size,
+                        });
+                        const putResp = await fetch(intent.upload_url, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': mime },
+                          body: file,
+                        });
+                        if (!putResp.ok) throw new Error(`Upload failed (${putResp.status})`);
+                        await confirmUpload.mutateAsync({
+                          memoryId: mem.id,
+                          mediaId: intent.media_id,
+                          payload: { has_thumbnail: false },
+                        });
+                        await memoryQuery.refetch();
+                        setBanner('Media uploaded and attached to this memory.');
+                      } catch (err) {
+                        setErrMsg(err instanceof Error ? err.message : 'Failed to upload media.');
+                      } finally {
+                        setUploadingMedia(false);
+                      }
+                    }}
+                  />
+                  {uploadingMedia && <span>Uploading...</span>}
+                </label>
+              </div>
             )}
             {mem.story_text && (
               <div style={{ padding: '12px', borderRadius: 'var(--radius-md)', background: 'var(--color-surface-subtle)' }}>

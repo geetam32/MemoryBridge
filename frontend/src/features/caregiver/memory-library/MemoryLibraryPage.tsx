@@ -106,6 +106,10 @@ export function MemoryLibraryPage() {
       setFormError('Please enter a title for this memory.');
       return;
     }
+    if (!selectedFile) {
+      setFormError('Please select a photo, video, or audio file.');
+      return;
+    }
 
     try {
       setUploadProgress('Creating memory record...');
@@ -423,9 +427,10 @@ export function MemoryLibraryPage() {
           </label>
 
           <label style={{ display: 'grid', gap: '6px' }}>
-            <span style={{ fontWeight: 600 }}>Media File (Photo, Video, or Audio — optional for written stories)</span>
+            <span style={{ fontWeight: 600 }}>Media File (Photo, Video, or Audio) *</span>
             <input
               type="file"
+              required
               accept="image/*,video/*,audio/*"
               onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
             />
