@@ -149,6 +149,7 @@ export function MemoryLibraryPage() {
 
         setUploadProgress('Verifying file and generating thumbnail...');
         await confirmUpload.mutateAsync({
+          memoryId: created.id,
           mediaId: intent.media_id,
           payload: { has_thumbnail: false },
         });

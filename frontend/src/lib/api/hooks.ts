@@ -80,10 +80,10 @@ export function useUpdateMemoryMutation(patientId: string | null, memoryId: stri
   });
 }
 
-export function useUploadIntentMutation(patientId: string | null) {
+export function useUploadIntentMutation(_patientId: string | null) {
   return useMutation({
     mutationFn: (payload: UploadIntentRequest) =>
-      apiRequest<UploadIntentResponse>(`/api/v1/patients/${patientId}/memories/upload-intent`, {
+      apiRequest<UploadIntentResponse>('/api/v1/memories/upload-intent', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
@@ -93,11 +93,22 @@ export function useUploadIntentMutation(patientId: string | null) {
 export function useConfirmUploadMutation(patientId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ mediaId, payload }: { mediaId: string; payload: UploadConfirmRequest }) =>
-      apiRequest<UploadConfirmResponse>(`/api/v1/patients/${patientId}/media/${mediaId}/confirm`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: ({
+      memoryId,
+      mediaId,
+      payload,
+    }: {
+      memoryId: string;
+      mediaId: string;
+      payload: UploadConfirmRequest;
+    }) =>
+      apiRequest<UploadConfirmResponse>(
+        `/api/v1/patients/${patientId}/memories/${memoryId}/media/${mediaId}/confirm`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['memories', patientId] });
     },

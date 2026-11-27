@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Literal
 
@@ -56,6 +57,11 @@ def authorize_session_access(
     has_bearer = bool(authorization and authorization.lower().startswith("bearer "))
     if not raw_session_token and not has_bearer:
         raise AppError(401, "UNAUTHENTICATED", "Valid caregiver login or session token is required.")
+
+    try:
+        uuid.UUID(session_id)
+    except ValueError as exc:
+        raise AppError(404, "SESSION_NOT_FOUND", "Reminiscence session not found.") from exc
 
     sb = get_supabase_admin()
     res = sb.table("reminiscence_sessions").select("*").eq("id", session_id).limit(1).execute()

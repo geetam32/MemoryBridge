@@ -533,20 +533,21 @@ def organise_memory_with_curator(
     image_bytes = None
     mime_type = None
     media_id = None
-    img_asset = next((a for a in mem.media if a.media_type == "image" and a.upload_status == "uploaded"), None)
+    media_list = mem.get("media") or []
+    img_asset = next((a for a in media_list if a.get("media_type") == "image" and a.get("upload_status") == "uploaded"), None)
     if img_asset:
-        media_id = img_asset.id
-        mime_type = img_asset.mime_type
+        media_id = img_asset.get("id")
+        mime_type = img_asset.get("mime_type")
         try:
-            image_bytes = sb.storage.from_(img_asset.storage_bucket).download(img_asset.storage_path)
+            image_bytes = sb.storage.from_(img_asset.get("storage_bucket") or "memory-originals").download(img_asset["storage_path"])
         except Exception:
             image_bytes = None
 
     suggestion_payload, model_used, _latency = orchestrator.run_memory_curator(
         image_bytes=image_bytes,
         mime_type=mime_type,
-        caregiver_context=caregiver_context or mem.caption or mem.story_text or "",
-        existing_title=mem.title,
+        caregiver_context=caregiver_context or mem.get("caption") or mem.get("story_text") or "",
+        existing_title=mem.get("title") or "",
     )
 
     inserted = (
@@ -560,7 +561,7 @@ def organise_memory_with_curator(
                 "model": model_used,
                 "suggestion_type": "metadata_bundle",
                 "suggestion_json": suggestion_payload.model_dump(),
-                "review_status": "pending_review",
+                "status": "pending",
             }
         )
         .execute()
@@ -573,7 +574,7 @@ def organise_memory_with_curator(
                 "patient_id": patient_id,
                 "kind": "memory_review",
                 "title": "AI Memory Curator suggestions ready",
-                "message": f"New pending suggestions for '{mem.title}' are ready for your review.",
+                "message": f"New pending suggestions for '{mem.get('title', 'Memory')}' are ready for your review.",
                 "link_path": f"/caregiver/memories/{memory_id}",
             }
         ).execute()
