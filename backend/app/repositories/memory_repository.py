@@ -398,9 +398,7 @@ class MemoryRepository:
     # ------------------------------------------------------------------
 
     def create_signed_upload_url(self, bucket: str, path: str) -> str:
-        res = self.client.storage.from_(bucket).create_signed_upload_url(
-            path, options={"upsert": "false"}
-        )
+        res = self.client.storage.from_(bucket).create_signed_upload_url(path)
         if isinstance(res, dict):
             return res.get("signed_url") or res.get("signedUrl") or res.get("url") or ""
         return getattr(res, "signed_url", "") or getattr(res, "signedUrl", "")

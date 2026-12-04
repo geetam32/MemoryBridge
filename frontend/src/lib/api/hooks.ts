@@ -367,6 +367,19 @@ export function useVideoJobsQuery(patientId: string | null) {
   });
 }
 
+export interface PermittedMusicTrack {
+  id: string;
+  title: string;
+  mood: string;
+}
+
+export function useMusicTracksQuery() {
+  return useQuery({
+    queryKey: ['music-tracks'],
+    queryFn: () => apiRequest<PermittedMusicTrack[]>('/api/v1/music-tracks'),
+  });
+}
+
 export function useCreateVideoJobMutation(patientId: string | null) {
   const qc = useQueryClient();
   return useMutation({
@@ -375,7 +388,9 @@ export function useCreateVideoJobMutation(patientId: string | null) {
       title: string;
       memory_ids?: string[];
       collection_id?: string | null;
-      provider?: 'magichour' | 'replicate';
+      narration_media_id?: string | null;
+      music_track_id?: string | null;
+      provider?: 'ffmpeg_slideshow' | 'magichour' | 'replicate';
       aspect_ratio?: '16:9' | '9:16';
     }) => apiRequest<ApiVideoJob>('/api/v1/videos', { method: 'POST', body: JSON.stringify(payload) }),
     onSuccess: () => {

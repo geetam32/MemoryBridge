@@ -136,7 +136,7 @@ export function CaregiverLayout() {
           <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-info-text)' }}>
             Simplified Patient Mode
           </div>
-          <Link to="/caregiver/sessions" style={{ textDecoration: 'none' }}>
+          <Link to="/patient" style={{ textDecoration: 'none' }}>
             <Button variant="primary" size="sm" style={{ width: '100%' }}>
               <UserCheck size={16} aria-hidden="true" />
               {t.navPatientMode}

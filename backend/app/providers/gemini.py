@@ -21,6 +21,7 @@ class GeminiProvider:
     def __init__(self) -> None:
         self._client: genai.Client | None = None
         self._groq_client: Groq | None = None
+        self._gemini_cooldown_until: float = 0.0
 
     @property
     def client(self) -> genai.Client:
@@ -58,6 +59,14 @@ class GeminiProvider:
         target_model = model or settings.GEMINI_MODEL
         start = time.perf_counter()
 
+        # Skip Gemini during temporary 503/429 cooldown for text-only requests
+        if image_bytes is None and time.monotonic() < self._gemini_cooldown_until and self.groq_client is not None:
+            return self._groq_generate_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                start=start,
+            )
+
         contents: list[Any] = []
         if image_bytes and mime_type:
             contents.append(types.Part.from_bytes(data=image_bytes, mime_type=mime_type))
@@ -81,6 +90,8 @@ class GeminiProvider:
             return parsed, target_model, latency_ms
         except Exception as exc:
             logger.warning("Gemini generate_json failed (%s): %s", target_model, exc)
+            if "503" in str(exc) or "429" in str(exc) or "UNAVAILABLE" in str(exc):
+                self._gemini_cooldown_until = time.monotonic() + 60.0
             # Only fall back to Groq for text-only requests
             if image_bytes is None and self.groq_client is not None:
                 return self._groq_generate_json(
@@ -123,6 +134,27 @@ class GeminiProvider:
                 message=f"Fallback AI generation failed: {type(exc).__name__}",
             ) from exc
 
+    def _groq_generate_text(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        start: float,
+    ) -> tuple[str, str, str, int]:
+        assert self.groq_client is not None
+        completion = self.groq_client.chat.completions.create(
+            model=settings.GROQ_MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=temperature,
+        )
+        text = (completion.choices[0].message.content or "").strip()
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        return text, "groq", settings.GROQ_MODEL, latency_ms
+
     def generate_text(
         self,
         *,
@@ -134,6 +166,15 @@ class GeminiProvider:
         """Generate natural text. Returns (text, provider, model_used, latency_ms)."""
         target_model = model or settings.GEMINI_MODEL
         start = time.perf_counter()
+
+        # Skip Gemini during temporary 503/429 cooldown
+        if time.monotonic() < self._gemini_cooldown_until and self.groq_client is not None:
+            return self._groq_generate_text(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                start=start,
+            )
 
         try:
             response = self.client.models.generate_content(
@@ -151,19 +192,16 @@ class GeminiProvider:
             return text, "gemini", target_model, latency_ms
         except Exception as exc:
             logger.warning("Gemini generate_text failed (%s): %s", target_model, exc)
+            if "503" in str(exc) or "429" in str(exc) or "UNAVAILABLE" in str(exc):
+                self._gemini_cooldown_until = time.monotonic() + 60.0
             if self.groq_client is not None:
                 try:
-                    completion = self.groq_client.chat.completions.create(
-                        model=settings.GROQ_MODEL,
-                        messages=[
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
+                    return self._groq_generate_text(
+                        system_prompt=system_prompt,
+                        user_prompt=user_prompt,
                         temperature=temperature,
+                        start=start,
                     )
-                    text = (completion.choices[0].message.content or "").strip()
-                    latency_ms = int((time.perf_counter() - start) * 1000)
-                    return text, "groq", settings.GROQ_MODEL, latency_ms
                 except Exception as groq_exc:
                     logger.warning("Groq fallback failed: %s", groq_exc)
             raise AppError(

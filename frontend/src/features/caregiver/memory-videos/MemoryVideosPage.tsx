@@ -10,6 +10,7 @@ import {
   useApproveVideoJobMutation,
   useCreateVideoJobMutation,
   useMemoriesQuery,
+  useMusicTracksQuery,
   useRejectVideoJobMutation,
   useRetryVideoJobMutation,
   useVideoJobsQuery,
@@ -20,6 +21,7 @@ export function MemoryVideosPage() {
   const { activePatientId, activePatient, status } = useActivePatient();
   const memoriesQuery = useMemoriesQuery(activePatientId, { approval_status: 'approved' });
   const videosQuery = useVideoJobsQuery(activePatientId);
+  const musicTracksQuery = useMusicTracksQuery();
 
   const createJob = useCreateVideoJobMutation(activePatientId);
   const approveJob = useApproveVideoJobMutation(activePatientId);
@@ -27,8 +29,10 @@ export function MemoryVideosPage() {
   const retryJob = useRetryVideoJobMutation(activePatientId);
 
   const [title, setTitle] = useState('Family Memory Video');
-  const [provider, setProvider] = useState<'magichour' | 'replicate'>('magichour');
+  const [provider, setProvider] = useState<'ffmpeg_slideshow' | 'magichour' | 'replicate'>('ffmpeg_slideshow');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [narrationMediaId, setNarrationMediaId] = useState<string>('');
+  const [musicTrackId, setMusicTrackId] = useState<string>('');
   const [banner, setBanner] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -48,6 +52,19 @@ export function MemoryVideosPage() {
   const approvedPhotoMemories = (memoriesQuery.data ?? []).filter((m) =>
     m.media.some((a) => a.media_type === 'image' && a.upload_status === 'uploaded'),
   );
+  const approvedAudioOptions = (memoriesQuery.data ?? []).flatMap((m) =>
+    m.media
+      .filter((a) => a.media_type === 'audio' && a.upload_status === 'uploaded')
+      .map((a) => ({
+        id: a.id,
+        label: `${m.title} (${a.original_filename || 'audio recording'})`,
+      })),
+  );
+  const musicTracks = musicTracksQuery.data ?? [
+    { id: 'gentle_morning', title: 'Gentle Morning Acoustic', mood: 'calm' },
+    { id: 'warm_evening', title: 'Warm Evening Strings', mood: 'nostalgic' },
+    { id: 'soft_flute', title: 'Soft Bamboo Flute', mood: 'peaceful' },
+  ];
   const jobs = videosQuery.data ?? [];
 
   const handleGenerate = async (e: FormEvent) => {
@@ -63,11 +80,15 @@ export function MemoryVideosPage() {
         patient_id: activePatientId,
         title: title.trim() || 'Memory Video Recreation',
         memory_ids: selectedIds,
+        narration_media_id: narrationMediaId || null,
+        music_track_id: musicTrackId || null,
         provider,
         aspect_ratio: '16:9',
       });
       setSelectedIds([]);
-      setBanner('Video generation job queued. The worker will animate each photo and compose the final video.');
+      setNarrationMediaId('');
+      setMusicTrackId('');
+      setBanner('Video generation job queued. The worker will render your photos, captions, and audio into the final video.');
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : 'Could not create video job.');
     }
@@ -107,9 +128,10 @@ export function MemoryVideosPage() {
                 <span style={{ fontWeight: 600 }}>Image-to-Video Provider</span>
                 <select
                   value={provider}
-                  onChange={(e) => setProvider(e.target.value as 'magichour' | 'replicate')}
+                  onChange={(e) => setProvider(e.target.value as 'ffmpeg_slideshow' | 'magichour' | 'replicate')}
                   style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
                 >
+                  <option value="ffmpeg_slideshow">FFmpeg Slideshow (Free, Telugu captions &amp; audio)</option>
                   <option value="magichour">Magic Hour (ltx-2.5)</option>
                   <option value="replicate">Replicate (wan-2.1-i2v)</option>
                 </select>
@@ -149,6 +171,40 @@ export function MemoryVideosPage() {
                   );
                 })}
               </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+              <label style={{ display: 'grid', gap: '6px' }}>
+                <span style={{ fontWeight: 600 }}>Narration Recording (optional)</span>
+                <select
+                  value={narrationMediaId}
+                  onChange={(e) => setNarrationMediaId(e.target.value)}
+                  style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
+                >
+                  <option value="">None (no narration)</option>
+                  {approvedAudioOptions.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={{ display: 'grid', gap: '6px' }}>
+                <span style={{ fontWeight: 600 }}>Background Music (optional)</span>
+                <select
+                  value={musicTrackId}
+                  onChange={(e) => setMusicTrackId(e.target.value)}
+                  style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
+                >
+                  <option value="">None (silent / narration only)</option>
+                  {musicTracks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title} ({t.mood})
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             <div>

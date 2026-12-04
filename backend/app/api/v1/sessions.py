@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user, get_memory_repository, get_patient_repository, require_patient_access
+from app.api.v1.videos import _extract_source_memory_ids, are_source_memories_approved
 from app.core.errors import AppError
 from app.core.security import AuthenticatedUser, verify_supabase_token
 from app.repositories.memory_repository import MemoryRepository
@@ -264,10 +265,13 @@ def get_patient_session_memories(
         for m in memories:
             m["media"] = media_by_mem.get(m["id"], [])
 
-    # Fetch only caregiver-approved AI videos
+    # Fetch only caregiver-approved videos whose source photos are still approved
     vid_res = (
         sb.table("video_jobs")
-        .select("id, title, provider, approval_status, output_bucket, output_path, created_at")
+        .select(
+            "id, title, provider, approval_status, film_version_id, version_number, "
+            "source_memory_ids, storyboard_json, output_bucket, output_path, output_duration_seconds, created_at"
+        )
         .eq("patient_id", patient_id)
         .eq("status", "ready")
         .eq("approval_status", "approved")
@@ -276,6 +280,9 @@ def get_patient_session_memories(
     )
     videos = []
     for v in vid_res.data or []:
+        source_mem_ids = _extract_source_memory_ids(v)
+        if not are_source_memories_approved(sb, patient_id, source_mem_ids):
+            continue
         if v.get("output_bucket") and v.get("output_path"):
             try:
                 s = sb.storage.from_(v["output_bucket"]).create_signed_url(v["output_path"], 900)
@@ -285,6 +292,69 @@ def get_patient_session_memories(
         videos.append(v)
 
     return {"memories": memories, "approved_videos": videos}
+
+
+@router.get("/sessions/{session_id}/videos/{job_id}/playback")
+def get_patient_video_playback(
+    session_id: str,
+    job_id: str,
+    film_version_id: str | None = Query(default=None),
+    token: str | None = Query(default=None),
+    x_session_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+):
+    """Issue a short-lived signed playback URL for an approved film version after rechecking source approvals."""
+    session_row = authorize_session_access(
+        session_id=session_id,
+        authorization=authorization,
+        x_session_token=x_session_token,
+        token_query=token,
+    )
+    patient_id = session_row["patient_id"]
+    sb = get_supabase_admin()
+
+    res = (
+        sb.table("video_jobs")
+        .select("*")
+        .eq("id", job_id)
+        .eq("patient_id", patient_id)
+        .limit(1)
+        .execute()
+    )
+    if not res.data:
+        raise AppError(404, "VIDEO_JOB_NOT_FOUND", "Video job not found for this patient.")
+    job = res.data[0]
+
+    if film_version_id and str(job.get("film_version_id")) != str(film_version_id):
+        raise AppError(409, "FILM_VERSION_MISMATCH", "Requested film version does not match the job.")
+    if job.get("status") != "ready" or job.get("approval_status") != "approved":
+        raise AppError(403, "VIDEO_NOT_APPROVED", "This film version has not been approved for patient playback.")
+
+    source_mem_ids = _extract_source_memory_ids(job)
+    if not are_source_memories_approved(sb, patient_id, source_mem_ids):
+        raise AppError(
+            403,
+            "SOURCE_MEDIA_WITHDRAWN",
+            "Playback blocked because one or more source photos or recordings were withdrawn.",
+        )
+
+    if not job.get("output_bucket") or not job.get("output_path"):
+        raise AppError(404, "VIDEO_OUTPUT_MISSING", "Approved video file is missing from storage.")
+
+    signed = sb.storage.from_(job["output_bucket"]).create_signed_url(job["output_path"], 900)
+    signed_url = signed.get("signedURL") or signed.get("signedUrl")
+    if not signed_url:
+        raise AppError(502, "SIGNED_URL_FAILED", "Could not generate a playback URL.")
+
+    return {
+        "job_id": job["id"],
+        "film_version_id": job.get("film_version_id"),
+        "version_number": job.get("version_number", 1),
+        "title": job.get("title"),
+        "duration_seconds": job.get("output_duration_seconds"),
+        "expires_in_seconds": 900,
+        "signed_url": signed_url,
+    }
 
 
 @router.get("/patients/{patient_id}/observations")

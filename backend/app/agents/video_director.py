@@ -58,23 +58,26 @@ class VideoDirectorAgent:
         for m in approved_photo_memories[:5]:
             mid = str(m["id"])
             media_list = m.get("media") or []
-            img = next((a for a in media_list if a.get("media_type") == "image"), None)
-            if not img:
-                continue
-            scenes.append(
-                StoryboardScene(
-                    memory_id=mid,
-                    title=m.get("title", "Memory"),
-                    caption=m.get("caption") or m.get("title", ""),
-                    storage_bucket=img.get("storage_bucket", "memory-originals"),
-                    storage_path=img["storage_path"],
-                    motion_prompt=prompts_by_id.get(
-                        mid,
-                        "Subtle slow camera zoom-in with gentle natural lighting and calm atmosphere",
-                    ),
-                    duration_seconds=5.0,
-                ).model_dump()
-            )
+            images = [a for a in media_list if a.get("media_type") == "image"]
+            for img in images:
+                if len(scenes) >= 5:
+                    break
+                scenes.append(
+                    StoryboardScene(
+                        memory_id=mid,
+                        title=m.get("title", "Memory"),
+                        caption=m.get("caption") or m.get("title", ""),
+                        storage_bucket=img.get("storage_bucket", "memory-originals"),
+                        storage_path=img["storage_path"],
+                        motion_prompt=prompts_by_id.get(
+                            mid,
+                            "Subtle slow camera zoom-in with gentle natural lighting and calm atmosphere",
+                        ),
+                        duration_seconds=5.0,
+                    ).model_dump()
+                )
+            if len(scenes) >= 5:
+                break
         return scenes
 
 

@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { APP_CONFIG } from '../../app/config';
@@ -17,10 +17,16 @@ const loginSchema = z.object({
 
 export function LoginPage() {
   const { t } = useAppContext();
-  const { signIn } = useAuth();
+  const { signIn, user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = (location.state as { from?: string } | null)?.from || '/caregiver/dashboard';
+
+  useEffect(() => {
+    if (!loading && user) {
+      navigate(redirectTo, { replace: true });
+    }
+  }, [loading, user, navigate, redirectTo]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

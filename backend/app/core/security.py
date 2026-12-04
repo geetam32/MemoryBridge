@@ -1,11 +1,13 @@
 from dataclasses import dataclass
 from functools import lru_cache
+import logging
 import jwt
 from jwt import PyJWKClient
 
 from app.core.config import settings
 from app.core.errors import AppError
 
+logger = logging.getLogger(__name__)
 ALLOWED_JWKS_ALGORITHMS = ["RS256", "ES256"]
 
 
@@ -49,6 +51,7 @@ def verify_supabase_token(token: str) -> AuthenticatedUser:
                 algorithms=ALLOWED_JWKS_ALGORITHMS,
                 audience="authenticated",
                 issuer=settings.supabase_issuer,
+                leeway=30,
                 options=decode_options,
             )
         elif (
@@ -62,6 +65,7 @@ def verify_supabase_token(token: str) -> AuthenticatedUser:
                 algorithms=["HS256"],
                 audience="authenticated",
                 issuer=settings.supabase_issuer,
+                leeway=30,
                 options=decode_options,
             )
         else:
@@ -69,6 +73,7 @@ def verify_supabase_token(token: str) -> AuthenticatedUser:
     except AppError:
         raise
     except jwt.PyJWTError as exc:
+        logger.warning("JWT verification failed (%s): %s", type(exc).__name__, exc)
         raise AppError(401, "UNAUTHENTICATED", "Invalid or expired authentication token.") from exc
 
     user_id = payload.get("sub")

@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     GROQ_MODEL: str = "qwen/qwen3.8-27b"
 
     # Speech-to-Text / Text-to-Speech
+    SPEECH_PROVIDER: str = "azure"  # "azure" | "gemini" | "disabled"
+    AZURE_SPEECH_KEY: str = ""
+    AZURE_SPEECH_REGION: str = "eastus"
+    AZURE_SPEECH_LOCALE: str = "te-IN"
+    AZURE_SPEECH_VOICE: str = "te-IN-ShrutiNeural"
     GEMINI_STT_API_KEY: str = ""
     GEMINI_STT_MODEL: str = "gemini-3.5-transcribe"
     GEMINI_TTS_MODEL: str = "gemini-3.8-flash-tts"

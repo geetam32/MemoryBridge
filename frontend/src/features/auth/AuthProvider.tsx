@@ -49,6 +49,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (initialSession?.access_token) {
           await fetchProfile();
+        } else if (
+          import.meta.env.DEV &&
+          import.meta.env.VITE_DEV_AUTO_LOGIN_EMAIL &&
+          import.meta.env.VITE_DEV_AUTO_LOGIN_PASSWORD &&
+          sessionStorage.getItem('mb_manual_signout') !== '1'
+        ) {
+          const { data: autoData, error: autoErr } = await supabase.auth.signInWithPassword({
+            email: String(import.meta.env.VITE_DEV_AUTO_LOGIN_EMAIL),
+            password: String(import.meta.env.VITE_DEV_AUTO_LOGIN_PASSWORD),
+          });
+          if (!active) return;
+          if (!autoErr && autoData.session) {
+            setSession(autoData.session);
+            await fetchProfile();
+          } else {
+            setCaregiver(null);
+            currentCaregiverIdRef.current = null;
+          }
         } else {
           setCaregiver(null);
           currentCaregiverIdRef.current = null;
@@ -93,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [fetchProfile]);
 
   const signIn = async (email: string, password: string) => {
+    sessionStorage.removeItem('mb_manual_signout');
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
   };
@@ -110,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    sessionStorage.setItem('mb_manual_signout', '1');
     setCaregiver(null);
     currentCaregiverIdRef.current = null;
     setSession(null);

@@ -13,6 +13,7 @@ import { MemoryVideosPage } from '../features/caregiver/memory-videos/MemoryVide
 import { PatientProfilePage } from '../features/caregiver/patient-profile/PatientProfilePage';
 import { SessionsPage } from '../features/caregiver/sessions/SessionsPage';
 import { PatientExperiencePage } from '../features/patient/experience/PatientExperiencePage';
+import { PatientDashboardPage } from '../features/patient/experience/PatientDashboardPage';
 import { MemoryViewerPage } from '../features/patient/memory-viewer/MemoryViewerPage';
 import { VoiceCompanionPage } from '../features/patient/voice-companion/VoiceCompanionPage';
 
@@ -36,6 +37,13 @@ export const router = createBrowserRouter([
       { path: 'videos', element: <MemoryVideosPage /> },
       { path: 'sessions', element: <SessionsPage /> },
       { path: 'insights', element: <InsightsPage /> },
+    ],
+  },
+  {
+    path: '/patient',
+    element: <PatientLayout />,
+    children: [
+      { index: true, element: <PatientDashboardPage /> },
     ],
   },
   {

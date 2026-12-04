@@ -16,11 +16,6 @@ __pycache__/
 *env.txt
 memorybridgebackend.env.txt
 *.local
-!.env.example
-*service-account*.json
-*credentials*.json
-*.pem
-*.key
 
 # Logs and temporary media
 *.log

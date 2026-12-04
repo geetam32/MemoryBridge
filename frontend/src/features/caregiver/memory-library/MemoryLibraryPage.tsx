@@ -52,7 +52,7 @@ export function MemoryLibraryPage() {
   const [newStory, setNewStory] = useState('');
   const [newCategory, setNewCategory] = useState<MemoryCategory>('Family');
   const [newDate, setNewDate] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [runCurator, setRunCurator] = useState(true);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -106,8 +106,8 @@ export function MemoryLibraryPage() {
       setFormError('Please enter a title for this memory.');
       return;
     }
-    if (!selectedFile) {
-      setFormError('Please select a photo, video, or audio file.');
+    if (selectedFiles.length === 0) {
+      setFormError('Please select at least one photo, video, or audio file.');
       return;
     }
 
@@ -123,35 +123,37 @@ export function MemoryLibraryPage() {
         language: activePatient.preferred_language,
       });
 
-      if (selectedFile) {
-        const mime = selectedFile.type || 'image/jpeg';
+      for (let idx = 0; idx < selectedFiles.length; idx += 1) {
+        const file = selectedFiles[idx];
+        const mime = file.type || 'image/jpeg';
         const mediaType: MediaAssetType = mime.startsWith('video/')
           ? 'video'
           : mime.startsWith('audio/')
           ? 'audio'
           : 'image';
 
-        setUploadProgress('Requesting secure upload URL...');
+        const prefix = selectedFiles.length > 1 ? `(${idx + 1}/${selectedFiles.length}) ` : '';
+        setUploadProgress(`${prefix}Requesting secure upload URL...`);
         const intent = await uploadIntent.mutateAsync({
           patient_id: activePatientId,
           memory_id: created.id,
           media_type: mediaType,
-          original_filename: selectedFile.name,
+          original_filename: file.name,
           mime_type_hint: mime,
-          file_size_hint: selectedFile.size,
+          file_size_hint: file.size,
         });
 
-        setUploadProgress('Uploading file to private storage...');
+        setUploadProgress(`${prefix}Uploading ${file.name} to private storage...`);
         const putResp = await fetch(intent.upload_url, {
           method: 'PUT',
           headers: { 'Content-Type': mime },
-          body: selectedFile,
+          body: file,
         });
         if (!putResp.ok) {
-          throw new Error(`Storage upload failed (${putResp.status})`);
+          throw new Error(`Storage upload failed for ${file.name} (${putResp.status})`);
         }
 
-        setUploadProgress('Verifying file and generating thumbnail...');
+        setUploadProgress(`${prefix}Verifying ${file.name} and generating thumbnail...`);
         await confirmUpload.mutateAsync({
           memoryId: created.id,
           mediaId: intent.media_id,
@@ -173,7 +175,7 @@ export function MemoryLibraryPage() {
       setNewCaption('');
       setNewStory('');
       setNewDate('');
-      setSelectedFile(null);
+      setSelectedFiles([]);
       setFeedbackMsg('Memory saved privately. Review and approve it before sharing with the patient.');
       memoriesQuery.refetch();
     } catch (err) {
@@ -427,13 +429,35 @@ export function MemoryLibraryPage() {
           </label>
 
           <label style={{ display: 'grid', gap: '6px' }}>
-            <span style={{ fontWeight: 600 }}>Media File (Photo, Video, or Audio) *</span>
+            <span style={{ fontWeight: 600 }}>Media Files (Photos, Video, or Audio) *</span>
             <input
               type="file"
-              required
+              multiple
               accept="image/*,video/*,audio/*"
-              onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                if (files.length > 0) {
+                  setSelectedFiles((prev) => [...prev, ...files]);
+                }
+                e.target.value = '';
+              }}
             />
+            {selectedFiles.length > 0 && (
+              <div style={{ display: 'grid', gap: '4px', fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>
+                {selectedFiles.map((file, i) => (
+                  <div key={`${file.name}-${i}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span>{file.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                      style={{ background: 'none', border: 'none', color: 'var(--color-danger-text)', cursor: 'pointer', fontSize: '0.8rem' }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </label>
 
           <label style={{ display: 'grid', gap: '6px' }}>

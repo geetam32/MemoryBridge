@@ -81,6 +81,22 @@ def test_agent3_video_director_builds_conservative_storyboard():
         assert scenes[0]["memory_id"] == "mem-photo-1"
         assert "zoom" in scenes[0]["motion_prompt"].lower()
 
+        multi_photo_memory = [
+            {
+                "id": "mem-photo-multi",
+                "title": "Terrace Garden",
+                "caption": "Morning flowers",
+                "media": [
+                    {"media_type": "image", "storage_bucket": "memory-originals", "storage_path": "p1/m1/1.jpg"},
+                    {"media_type": "image", "storage_bucket": "memory-originals", "storage_path": "p1/m1/2.jpg"},
+                ],
+            }
+        ]
+        multi_scenes = video_director_agent.build_storyboard(multi_photo_memory)
+        assert len(multi_scenes) == 2
+        assert multi_scenes[0]["storage_path"] == "p1/m1/1.jpg"
+        assert multi_scenes[1]["storage_path"] == "p1/m1/2.jpg"
+
 
 def test_agent4_deterministic_insights_calculations():
     sessions = [
