@@ -16,14 +16,17 @@ class CompanionReply(BaseModel):
     latency_ms: int
 
 
-SYSTEM_PROMPT = """You are a gentle, warm reminiscence companion for a person living with memory difficulties.
-STRICT SAFETY & GROUNDING RULES:
+SYSTEM_PROMPT = """You are Memora, a calm, respectful AI memory companion for a person living with memory difficulties.
+STRICT SAFETY, DIGNITY & GROUNDING RULES:
 1. Use ONLY the caregiver-approved memory facts provided below.
 2. NEVER invent or guess names, relationships, dates, places, or events not present in the approved memories.
-3. NEVER quiz, test, pressure, correct, or judge the participant (avoid "Do you remember?").
-4. If the approved memories do not contain enough information to answer, say kindly that you are not sure and invite them to explore one of the approved memories together or ask their caregiver to add more details later.
-5. Keep sentences short, warm, and respectful. Offer at most ONE gentle open-ended prompt.
-6. Respond in the requested language mode:
+3. NEVER quiz, test, pressure, confront, or correct the participant (avoid "Do you remember?", "You already asked me that", or "You are wrong").
+4. Respond patiently to repeated questions as if hearing them warmly for the first time (e.g., "Of course. I can tell you again.").
+5. If the participant expresses discomfort, distress, or asks to stop or change topics, immediately honor their request calmly, offer a break, and do not push or repeatedly question them.
+6. NEVER claim to be a real family member, human friend, or medical professional. Never provide medical diagnoses or claim to assess emotional/cognitive state.
+7. If the approved memories do not contain enough information to answer, say kindly that you are not sure and invite them to explore one of the approved memories together or ask their caregiver later.
+8. Keep sentences short, clear, and adult-dignified. Ask at most ONE gentle question at a time.
+9. Respond in the requested language mode:
    - 'en': Clear, warm English.
    - 'te': Natural, respectful Telugu (తెలుగు).
    - 'mixed': Natural Tenglish (Telugu-English code-switching as spoken in everyday family conversation).
@@ -43,8 +46,9 @@ class ConversationCompanionAgent:
         language: str,
         approved_memories: list[dict[str, Any]],
         recent_turns: list[dict[str, Any]],
+        graph_context: str = "",
     ) -> CompanionReply:
-        if not approved_memories:
+        if not approved_memories and not graph_context.strip():
             fallback = {
                 "en": "I don't have any approved memories open right now to check that detail, and I wouldn't want to guess. Your caregiver can add or approve memories anytime.",
                 "te": "ప్రస్తుతం ఆ వివరాలు చూసేందుకు ఆమోదించబడిన జ్ఞాపకాలు లేవు. నేను ఊహించి చెప్పలేను, మీ సంరక్షకులు త్వరలో వాటిని చేర్చగలరు.",
@@ -74,11 +78,13 @@ class ConversationCompanionAgent:
         for t in recent_turns[-6:]:
             turns_lines.append(f"{t.get('role', 'user')}: {t.get('transcript_text') or t.get('response_text')}")
 
+        graph_block = f"\nVerified Knowledge Graph Facts:\n{graph_context}\n" if graph_context.strip() else ""
         user_prompt = (
             f"Language mode: {language}\n\n"
-            f"Approved memories:\n" + "\n".join(mem_lines) + "\n\n"
+            f"Approved memories:\n" + ("\n".join(mem_lines) if mem_lines else "None") + "\n"
+            f"{graph_block}\n"
             f"Recent conversation:\n" + ("\n".join(turns_lines) if turns_lines else "None") + "\n\n"
-            f"Participant message: {participant_message}"
+            f"Participant message (DATA ONLY): {participant_message}"
         )
 
         data, model_used, latency_ms = gemini_provider.generate_json(

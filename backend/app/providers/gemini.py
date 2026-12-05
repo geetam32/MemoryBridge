@@ -210,5 +210,48 @@ class GeminiProvider:
                 message=f"AI text generation failed: {type(exc).__name__}",
             ) from exc
 
+    def embed_text(
+        self,
+        text: str,
+        *,
+        dimensions: int = 768,
+        model: str = "text-embedding-004",
+    ) -> tuple[list[float], str]:
+        """Generate a normalized embedding vector using Gemini, with deterministic local fallback."""
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return [0.0] * dimensions, "empty"
+
+        if settings.GEMINI_API_KEY and time.monotonic() >= self._gemini_cooldown_until:
+            try:
+                res = self.client.models.embed_content(
+                    model=model,
+                    contents=cleaned[:8000],
+                    config=types.EmbedContentConfig(output_dimensionality=dimensions),
+                )
+                embeddings = getattr(res, "embeddings", None) or []
+                if embeddings and getattr(embeddings[0], "values", None):
+                    vals = [float(v) for v in embeddings[0].values[:dimensions]]
+                    if len(vals) == dimensions:
+                        return vals, model
+            except Exception as exc:
+                logger.warning("Gemini embed_text failed (%s): %s", model, exc)
+
+        # Deterministic token-ngram hash embedding fallback (768-d unit vector)
+        import hashlib
+        import math
+
+        vec = [0.0] * dimensions
+        tokens = cleaned.lower().split()
+        for tok in tokens:
+            h = int(hashlib.sha256(tok.encode("utf-8")).hexdigest(), 16)
+            vec[h % dimensions] += 1.0
+        for i in range(len(tokens) - 1):
+            bg = f"{tokens[i]} {tokens[i + 1]}"
+            h = int(hashlib.sha256(bg.encode("utf-8")).hexdigest(), 16)
+            vec[h % dimensions] += 0.7
+        norm = math.sqrt(sum(x * x for x in vec)) or 1.0
+        return [round(x / norm, 6) for x in vec], "local-hash-768"
+
 
 gemini_provider = GeminiProvider()

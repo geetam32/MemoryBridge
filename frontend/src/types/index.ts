@@ -1,10 +1,15 @@
 export type Language = 'en' | 'te';
+export type PatientLanguage = 'en' | 'te' | 'mixed';
 
 export type AsyncStatus = 'idle' | 'loading' | 'success' | 'empty' | 'error';
 
 export type ApprovalStatus = 'pending_review' | 'approved' | 'rejected';
 
 export type MediaType = 'image' | 'audio' | 'video' | 'story';
+
+export type InterfaceMode = 'independent' | 'simplified' | 'assisted';
+export type TextScale = 'normal' | 'large' | 'extra_large';
+export type SpeechSpeed = 'slow' | 'normal' | 'gentle';
 
 export interface CaregiverProfile {
   id: string;
@@ -18,6 +23,32 @@ export interface AccessibilityPreferences {
   high_contrast: boolean;
   reduced_motion: boolean;
   notes: string;
+  interface_mode?: InterfaceMode;
+  text_scale?: TextScale;
+  speech_speed?: SpeechSpeed;
+  show_orientation?: boolean;
+  orientation_message?: string;
+  enable_family_album?: boolean;
+  enable_guided_journey?: boolean;
+  enable_suggestions?: boolean;
+  enable_narration?: boolean;
+  assisted_activity?: 'memories' | 'talk' | 'family' | 'journey';
+  caregiver_contact_name?: string;
+  caregiver_contact_phone?: string;
+}
+
+export interface FamilyMember {
+  id: string;
+  preferred_name: string;
+  relationship: string;
+  introduction: string;
+  photo_url?: string | null;
+  voice_url?: string | null;
+  contact_phone?: string | null;
+  contact_label?: string | null;
+  is_visible?: boolean;
+  sort_order?: number;
+  related_memories?: Array<{ id: string; title: string }>;
 }
 
 export interface ApiPatient {
@@ -25,6 +56,7 @@ export interface ApiPatient {
   display_name: string;
   preferred_language: 'en' | 'te' | 'mixed';
   accessibility_preferences: AccessibilityPreferences;
+  speech_cloud_consent?: boolean;
   created_by: string;
   created_at: string;
   updated_at: string;

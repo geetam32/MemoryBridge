@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from app.core.errors import AppError
 from app.repositories.patient_repository import PatientRepository
 from app.schemas.auth import CaregiverRead
@@ -49,6 +51,9 @@ class PatientService:
             updates["preferred_language"] = payload.preferred_language
         if payload.accessibility_preferences is not None:
             updates["accessibility_preferences"] = payload.accessibility_preferences.model_dump()
+        if payload.speech_cloud_consent is not None:
+            updates["speech_cloud_consent"] = payload.speech_cloud_consent
+            updates["speech_consent_updated_at"] = datetime.now(timezone.utc).isoformat()
 
         if not updates:
             return self.get_patient(patient_id=patient_id)

@@ -1,7 +1,12 @@
-import { ArrowLeft, Check, Sparkles, Upload, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowLeft, CheckCircle2, Sparkles, Trash2, Upload, XCircle } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AsyncErrorBlock, AsyncLoadingBlock, SuccessBanner } from '../../../components/ui/AsyncStateBar';
+import { PageHeader } from '../../../components/caregiver/PageHeader';
+import {
+  AsyncErrorBlock,
+  AsyncLoadingBlock,
+  SuccessBanner,
+} from '../../../components/ui/AsyncStateBar';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -10,6 +15,7 @@ import {
   useApproveMemoryMutation,
   useBulkReviewSuggestionsMutation,
   useConfirmUploadMutation,
+  useDeleteMediaMutation,
   useMemoryQuery,
   useOrganiseMemoryMutation,
   useRejectMemoryMutation,
@@ -19,8 +25,8 @@ import {
   useUpdateMemoryMutation,
   useUploadIntentMutation,
 } from '../../../lib/api/hooks';
-import type { MediaAssetType, MemoryCategory } from '../memory-library/memoryTypes';
 import { useActivePatient } from '../patient-profile/useActivePatient';
+import type { MemoryCategory } from '../memory-library/memoryTypes';
 
 const CATEGORIES: MemoryCategory[] = ['Family', 'Celebration', 'Travel', 'Daily life'];
 
@@ -28,229 +34,333 @@ export function MemoryReviewPage() {
   const { id } = useParams<{ id: string }>();
   const { activePatientId, status } = useActivePatient();
 
-  const memoryQuery = useMemoryQuery(activePatientId, id);
-  const suggestionsQuery = useSuggestionsQuery(activePatientId, id);
+  const memoryQuery = useMemoryQuery(activePatientId, id || undefined);
+  const suggestionsQuery = useSuggestionsQuery(activePatientId, id || undefined);
 
-  const updateMemory = useUpdateMemoryMutation(activePatientId, id);
+  const updateMemory = useUpdateMemoryMutation(activePatientId, id || undefined);
   const organiseMemory = useOrganiseMemoryMutation(activePatientId);
-  const approveMemory = useApproveMemoryMutation(activePatientId, id);
-  const rejectMemory = useRejectMemoryMutation(activePatientId, id);
-  const unpublishMemory = useUnpublishMemoryMutation(activePatientId, id);
-  const reviewSuggestion = useReviewSuggestionMutation(activePatientId, id);
-  const bulkReview = useBulkReviewSuggestionsMutation(activePatientId, id);
+  const approveMemory = useApproveMemoryMutation(activePatientId, id || undefined);
+  const rejectMemory = useRejectMemoryMutation(activePatientId, id || undefined);
+  const unpublishMemory = useUnpublishMemoryMutation(activePatientId, id || undefined);
+  const reviewSuggestion = useReviewSuggestionMutation(activePatientId, id || undefined);
+  const bulkReview = useBulkReviewSuggestionsMutation(activePatientId, id || undefined);
   const uploadIntent = useUploadIntentMutation(activePatientId);
   const confirmUpload = useConfirmUploadMutation(activePatientId);
+  const deleteMedia = useDeleteMediaMutation(activePatientId, id || null);
 
-  const [uploadingMedia, setUploadingMedia] = useState(false);
-
-  const [editTitle, setEditTitle] = useState<string | null>(null);
-  const [editCaption, setEditCaption] = useState<string | null>(null);
-  const [editCategory, setEditCategory] = useState<MemoryCategory | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCaption, setEditCaption] = useState('');
+  const [editStory, setEditStory] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editCategory, setEditCategory] = useState<MemoryCategory>('Family');
   const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<string[]>([]);
   const [banner, setBanner] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
+  const mem = memoryQuery.data;
+
+  useEffect(() => {
+    if (!mem) return;
+    setEditTitle(mem.title);
+    setEditCaption(mem.caption || '');
+    setEditStory(mem.story_text || '');
+    setEditDate(mem.event_date || '');
+    setEditCategory(mem.category);
+    setSelectedSuggestionIds([]);
+  }, [mem?.id, mem?.updated_at]);
+
   if (status === 'loading' || memoryQuery.isLoading) {
-    return <AsyncLoadingBlock label="Loading memory details..." />;
+    return <AsyncLoadingBlock label="Loading memory review workspace..." />;
   }
   if (memoryQuery.error) {
     return <AsyncErrorBlock message={(memoryQuery.error as Error).message} onRetry={() => memoryQuery.refetch()} />;
   }
-  const mem = memoryQuery.data;
   if (!mem) {
-    return <EmptyState title="Memory not found" description="This memory could not be found." />;
+    return <EmptyState title="Memory not found" description="Return to Memory Library to select a memory." />;
   }
 
+  const isPendingReview = mem.approval_status === 'pending_review';
   const suggestions = suggestionsQuery.data ?? [];
-  const primaryMedia = mem.media[0];
 
   const handleSaveMetadata = async (e: FormEvent) => {
     e.preventDefault();
     setErrMsg(null);
+    setBanner(null);
     try {
       await updateMemory.mutateAsync({
-        title: (editTitle ?? mem.title).trim(),
-        caption: (editCaption ?? mem.caption ?? '').trim() || null,
-        category: editCategory ?? mem.category,
+        title: editTitle.trim(),
+        caption: editCaption.trim() || null,
+        story_text: editStory.trim() || null,
+        event_date: editDate || null,
+        category: editCategory,
       });
-      setBanner('Memory metadata updated.');
+      setBanner('Caregiver metadata saved.');
     } catch (err) {
-      setErrMsg(err instanceof Error ? err.message : 'Failed to update metadata.');
+      setErrMsg(err instanceof Error ? err.message : 'Failed to save metadata.');
     }
   };
 
-  const handleBulkAction = async (action: 'approve' | 'reject') => {
-    if (selectedSuggestionIds.length === 0) return;
-    const byId = new Map(suggestions.map((s) => [s.id, s]));
-    await bulkReview.mutateAsync({
-      action,
-      items: selectedSuggestionIds
-        .map((sid) => byId.get(sid))
-        .filter((s): s is NonNullable<typeof s> => Boolean(s))
-        .map((s) => ({ suggestion_id: s.id, version: s.version, action })),
-    });
-    setSelectedSuggestionIds([]);
-    setBanner(`Bulk ${action} applied to ${selectedSuggestionIds.length} suggestion(s).`);
+  const handleMediaUpload = async (file: File) => {
+    setErrMsg(null);
+    setBanner(null);
+    try {
+      const mediaType = file.type.startsWith('video/')
+        ? 'video'
+        : file.type.startsWith('audio/')
+          ? 'audio'
+          : 'image';
+      const intent = await uploadIntent.mutateAsync({
+        patient_id: mem.patient_id,
+        memory_id: mem.id,
+        media_type: mediaType,
+        original_filename: file.name,
+        mime_type_hint: file.type || 'application/octet-stream',
+        file_size_hint: file.size,
+        include_thumbnail: false,
+        alt_text: mem.title,
+        sort_order: mem.media.length,
+      });
+      const putRes = await fetch(intent.upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      if (!putRes.ok) throw new Error(`Upload failed (${putRes.status})`);
+      await confirmUpload.mutateAsync({ memoryId: mem.id, mediaId: intent.media_id, payload: { has_thumbnail: false } });
+      await memoryQuery.refetch();
+      setBanner(`Uploaded ${file.name}.`);
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Media upload failed.');
+    }
   };
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <Link to="/caregiver/memories">
-          <Button variant="ghost">
-            <ArrowLeft size={16} aria-hidden="true" /> Back to Library
-          </Button>
-        </Link>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <Badge variant={mem.approval_status === 'approved' ? 'approved' : mem.approval_status === 'rejected' ? 'rejected' : 'pending'}>
-            {mem.approval_status.replace('_', ' ')}
-          </Badge>
-          {mem.approval_status !== 'approved' && (
-            <Button
-              variant="primary"
-              onClick={async () => {
-                setErrMsg(null);
-                try {
-                  await approveMemory.mutateAsync('Approved by caregiver');
-                  setBanner('Memory approved for patient experience.');
-                } catch (e) {
-                  setErrMsg((e as Error).message);
-                }
-              }}
-            >
-              <Check size={16} aria-hidden="true" /> Approve & Publish
-            </Button>
-          )}
-          {mem.approval_status === 'approved' && (
-            <Button variant="soft" onClick={() => unpublishMemory.mutate('Unpublished by caregiver')}>
-              Unpublish to Draft
-            </Button>
-          )}
-          {mem.approval_status !== 'rejected' && (
-            <Button variant="danger" onClick={() => rejectMemory.mutate('Rejected by caregiver')}>
-              <X size={16} aria-hidden="true" /> Reject
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title={mem.title}
+        subtitle="Review all media, edit caregiver-verified details, and manage AI suggestions."
+        breadcrumbs={[
+          { label: 'Memory Library', to: '/caregiver/memories' },
+          { label: 'Review Workspace' },
+        ]}
+        actions={
+          <>
+            <Link to="/caregiver/memories">
+              <Button variant="secondary" size="sm">
+                <ArrowLeft size={15} aria-hidden="true" />
+                Back to Library
+              </Button>
+            </Link>
+            <Badge variant={mem.approval_status === 'approved' ? 'approved' : mem.approval_status === 'rejected' ? 'rejected' : 'pending'}>
+              {mem.approval_status.replace('_', ' ')}
+            </Badge>
+            {mem.approval_status !== 'approved' && (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={approveMemory.isPending}
+                onClick={async () => {
+                  setErrMsg(null);
+                  try {
+                    await approveMemory.mutateAsync('Approved by caregiver owner');
+                    setBanner('Memory approved and visible in patient panel.');
+                  } catch (err) {
+                    setErrMsg(err instanceof Error ? err.message : 'Owner role is required to approve.');
+                  }
+                }}
+              >
+                <CheckCircle2 size={15} aria-hidden="true" />
+                Approve &amp; Publish
+              </Button>
+            )}
+            {mem.approval_status === 'approved' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={async () => {
+                  setErrMsg(null);
+                  try {
+                    await unpublishMemory.mutateAsync('Returned to pending review for editing');
+                    setBanner('Memory unpublished to Pending Review. You can now edit fields.');
+                  } catch (err) {
+                    setErrMsg(err instanceof Error ? err.message : 'Could not unpublish memory.');
+                  }
+                }}
+              >
+                Unpublish to Edit
+              </Button>
+            )}
+            {mem.approval_status !== 'rejected' && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={async () => {
+                  setErrMsg(null);
+                  try {
+                    await rejectMemory.mutateAsync('Rejected by caregiver');
+                    setBanner('Memory marked as rejected.');
+                  } catch (err) {
+                    setErrMsg(err instanceof Error ? err.message : 'Could not reject memory.');
+                  }
+                }}
+              >
+                <XCircle size={15} aria-hidden="true" />
+                Reject
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {banner && <SuccessBanner message={banner} />}
       {errMsg && <AsyncErrorBlock message={errMsg} />}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 'var(--space-5)' }}>
-        <Card title="Media & Story" subtitle="Private storage preview (short-lived signed URL)">
+      <div className="cg-grid-2" style={{ alignItems: 'start' }}>
+        {/* Complete Multi-Media Gallery */}
+        <Card title={`Media Gallery (${mem.media.length})`} subtitle="All caregiver-uploaded files attached to this memory.">
           <div style={{ display: 'grid', gap: '14px' }}>
-            {primaryMedia?.signed_url && primaryMedia.media_type === 'image' && (
-              <img
-                src={primaryMedia.signed_url}
-                alt={primaryMedia.alt_text || mem.title}
-                style={{ width: '100%', maxHeight: '360px', objectFit: 'contain', borderRadius: 'var(--radius-md)', background: '#f8fafc' }}
-              />
+            {mem.media.length === 0 ? (
+              <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+                No media files attached yet. You can keep this as a story-only memory or upload media below.
+              </p>
+            ) : (
+              mem.media.map((asset) => (
+                <div
+                  key={asset.id}
+                  style={{
+                    padding: '10px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border)',
+                    background: 'var(--color-canvas)',
+                    display: 'grid',
+                    gap: '8px',
+                  }}
+                >
+                  {asset.media_type === 'image' && asset.signed_url && (
+                    <img
+                      src={asset.signed_url}
+                      alt={asset.alt_text || mem.title}
+                      style={{ width: '100%', maxHeight: '300px', objectFit: 'contain', borderRadius: '10px' }}
+                    />
+                  )}
+                  {asset.media_type === 'video' && asset.signed_url && (
+                    <video controls src={asset.signed_url} style={{ width: '100%', maxHeight: '280px', borderRadius: '10px' }} />
+                  )}
+                  {asset.media_type === 'audio' && asset.signed_url && (
+                    <audio controls src={asset.signed_url} style={{ width: '100%' }} />
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
+                    <span>{asset.media_type.toUpperCase()} · {asset.original_filename}</span>
+                    {isPendingReview && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            await deleteMedia.mutateAsync(asset.id);
+                            setBanner(`Removed ${asset.original_filename}.`);
+                          } catch (err) {
+                            setErrMsg(err instanceof Error ? err.message : 'Could not remove media.');
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} /> Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))
             )}
-            {primaryMedia?.signed_url && primaryMedia.media_type === 'video' && (
-              <video controls src={primaryMedia.signed_url} style={{ width: '100%', borderRadius: 'var(--radius-md)' }} />
-            )}
-            {primaryMedia?.signed_url && primaryMedia.media_type === 'audio' && (
-              <audio controls src={primaryMedia.signed_url} style={{ width: '100%' }} />
-            )}
-            {mem.media.length === 0 && (
-              <div style={{ padding: '14px', borderRadius: 'var(--radius-md)', background: 'var(--color-light-peach)', display: 'grid', gap: '10px' }}>
-                <strong>No image/media attached yet.</strong>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <Upload size={16} aria-hidden="true" />
-                  <input
-                    type="file"
-                    accept="image/*,video/*,audio/*"
-                    disabled={uploadingMedia}
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file || !activePatientId) return;
-                      setErrMsg(null);
-                      setUploadingMedia(true);
-                      try {
-                        const mime = file.type || 'image/jpeg';
-                        const mediaType: MediaAssetType = mime.startsWith('video/')
-                          ? 'video'
-                          : mime.startsWith('audio/')
-                          ? 'audio'
-                          : 'image';
-                        const intent = await uploadIntent.mutateAsync({
-                          patient_id: activePatientId,
-                          memory_id: mem.id,
-                          media_type: mediaType,
-                          original_filename: file.name,
-                          mime_type_hint: mime,
-                          file_size_hint: file.size,
-                        });
-                        const putResp = await fetch(intent.upload_url, {
-                          method: 'PUT',
-                          headers: { 'Content-Type': mime },
-                          body: file,
-                        });
-                        if (!putResp.ok) throw new Error(`Upload failed (${putResp.status})`);
-                        await confirmUpload.mutateAsync({
-                          memoryId: mem.id,
-                          mediaId: intent.media_id,
-                          payload: { has_thumbnail: false },
-                        });
-                        await memoryQuery.refetch();
-                        setBanner('Media uploaded and attached to this memory.');
-                      } catch (err) {
-                        setErrMsg(err instanceof Error ? err.message : 'Failed to upload media.');
-                      } finally {
-                        setUploadingMedia(false);
-                      }
-                    }}
-                  />
-                  {uploadingMedia && <span>Uploading...</span>}
-                </label>
-              </div>
-            )}
-            {mem.story_text && (
-              <div style={{ padding: '12px', borderRadius: 'var(--radius-md)', background: 'var(--color-surface-subtle)' }}>
-                <strong>Written Story:</strong>
-                <p style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap' }}>{mem.story_text}</p>
-              </div>
+
+            {isPendingReview && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderRadius: '10px', border: '1px dashed var(--color-border)', cursor: 'pointer' }}>
+                <Upload size={16} aria-hidden="true" />
+                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Add another photo, video, or audio file</span>
+                <input
+                  type="file"
+                  accept="image/*,video/*,audio/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleMediaUpload(file);
+                  }}
+                />
+              </label>
             )}
           </div>
         </Card>
 
-        <Card title="Caregiver Metadata" subtitle="Edit verified details before publishing">
-          <form onSubmit={handleSaveMetadata} style={{ display: 'grid', gap: '12px' }}>
-            <label style={{ display: 'grid', gap: '4px' }}>
-              <span style={{ fontWeight: 600 }}>Title</span>
+        {/* Caregiver-Verified Metadata Form */}
+        <Card
+          title="Caregiver-Verified Information"
+          subtitle={isPendingReview ? 'Edit details before approving for patient view.' : 'Unpublish to Pending Review to edit approved content.'}
+        >
+          <form onSubmit={handleSaveMetadata} style={{ display: 'grid', gap: '14px' }}>
+            <div>
+              <label htmlFor="rev-title" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Title</label>
               <input
-                value={editTitle ?? mem.title}
+                id="rev-title"
+                disabled={!isPendingReview}
+                value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                disabled={mem.approval_status === 'approved'}
-                style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
               />
-            </label>
-            <label style={{ display: 'grid', gap: '4px' }}>
-              <span style={{ fontWeight: 600 }}>Category</span>
-              <select
-                value={editCategory ?? mem.category}
-                onChange={(e) => setEditCategory(e.target.value as MemoryCategory)}
-                disabled={mem.approval_status === 'approved'}
-                style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label style={{ display: 'grid', gap: '4px' }}>
-              <span style={{ fontWeight: 600 }}>Caption</span>
+            </div>
+
+            <div className="cg-grid-2">
+              <div>
+                <label htmlFor="rev-cat" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Category</label>
+                <select
+                  id="rev-cat"
+                  disabled={!isPendingReview}
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value as MemoryCategory)}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                >
+                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="rev-date" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Event Date</label>
+                <input
+                  id="rev-date"
+                  type="date"
+                  disabled={!isPendingReview}
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="rev-caption" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Caption</label>
               <textarea
-                rows={3}
-                value={editCaption ?? mem.caption ?? ''}
+                id="rev-caption"
+                rows={2}
+                disabled={!isPendingReview}
+                value={editCaption}
                 onChange={(e) => setEditCaption(e.target.value)}
-                disabled={mem.approval_status === 'approved'}
-                style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
               />
-            </label>
-            {mem.approval_status !== 'approved' && (
-              <Button type="submit" variant="soft">Save Metadata</Button>
+            </div>
+
+            <div>
+              <label htmlFor="rev-story" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Written Story</label>
+              <textarea
+                id="rev-story"
+                rows={4}
+                disabled={!isPendingReview}
+                value={editStory}
+                onChange={(e) => setEditStory(e.target.value)}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+              />
+            </div>
+
+            {isPendingReview && (
+              <Button type="submit" variant="primary" disabled={updateMemory.isPending}>
+                {updateMemory.isPending ? 'Saving...' : 'Save Metadata'}
+              </Button>
             )}
           </form>
         </Card>
@@ -259,15 +369,49 @@ export function MemoryReviewPage() {
       {/* AI Memory Curator Suggestions */}
       <Card
         title="AI Memory Curator Suggestions"
-        subtitle="AI suggestion — not verified until approved by caregiver"
+        subtitle="AI-generated suggestions are never published to the patient without explicit caregiver review."
         actions={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {selectedSuggestionIds.length > 0 && (
               <>
-                <Button variant="primary" size="sm" onClick={() => handleBulkAction('approve')}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await bulkReview.mutateAsync({
+                        action: 'approve',
+                        items: suggestions
+                          .filter((s) => selectedSuggestionIds.includes(s.id))
+                          .map((s) => ({ suggestion_id: s.id, version: s.version })),
+                      });
+                      setSelectedSuggestionIds([]);
+                      setBanner('Selected AI suggestions approved.');
+                    } catch (err) {
+                      setErrMsg(err instanceof Error ? err.message : 'Bulk approve failed.');
+                    }
+                  }}
+                >
                   Approve Selected ({selectedSuggestionIds.length})
                 </Button>
-                <Button variant="danger" size="sm" onClick={() => handleBulkAction('reject')}>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await bulkReview.mutateAsync({
+                        action: 'reject',
+                        items: suggestions
+                          .filter((s) => selectedSuggestionIds.includes(s.id))
+                          .map((s) => ({ suggestion_id: s.id, version: s.version })),
+                      });
+                      setSelectedSuggestionIds([]);
+                      setBanner('Selected AI suggestions rejected.');
+                    } catch (err) {
+                      setErrMsg(err instanceof Error ? err.message : 'Bulk reject failed.');
+                    }
+                  }}
+                >
                   Reject Selected
                 </Button>
               </>
@@ -275,108 +419,111 @@ export function MemoryReviewPage() {
             <Button
               variant="soft"
               size="sm"
+              disabled={organiseMemory.isPending}
               onClick={async () => {
                 setErrMsg(null);
                 try {
-                  await organiseMemory.mutateAsync({ memoryId: mem.id });
-                  setBanner('AI Memory Curator generated new suggestions for review.');
-                } catch (e) {
-                  setErrMsg((e as Error).message);
+                  await organiseMemory.mutateAsync({ memoryId: mem.id, caregiverContext: mem.caption || mem.story_text || '' });
+                  await suggestionsQuery.refetch();
+                  setBanner('AI Curator generated a new suggestion.');
+                } catch (err) {
+                  setErrMsg(err instanceof Error ? err.message : 'AI Curator failed.');
                 }
               }}
-              disabled={organiseMemory.isPending}
             >
-              <Sparkles size={15} aria-hidden="true" /> {organiseMemory.isPending ? 'Analysing...' : 'Run AI Curator'}
+              <Sparkles size={15} aria-hidden="true" />
+              {organiseMemory.isPending ? 'Analyzing...' : 'Run AI Curator'}
             </Button>
           </div>
         }
       >
         {suggestions.length === 0 ? (
-          <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>
-            No AI suggestions yet. Click "Run AI Curator" to generate pending-review title, caption, and category suggestions.
+          <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+            No AI suggestions yet. Click &ldquo;Run AI Curator&rdquo; to generate non-intrusive metadata suggestions.
           </p>
         ) : (
           <div style={{ display: 'grid', gap: '12px' }}>
-            {suggestions.map((s) => {
-              const payload = s.suggestion_json as Record<string, string | null>;
-              const isPending = s.status === 'pending';
-              return (
-                <div
-                  key={s.id}
-                  style={{
-                    padding: '14px',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-light-grey)',
-                    background: isPending ? 'var(--color-light-peach)' : 'var(--color-surface-subtle)',
-                    display: 'grid',
-                    gap: '8px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {isPending && (
-                        <input
-                          type="checkbox"
-                          checked={selectedSuggestionIds.includes(s.id)}
-                          onChange={(e) =>
-                            setSelectedSuggestionIds((prev) =>
-                              e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id),
-                            )
+            {suggestions.map((s) => (
+              <div
+                key={s.id}
+                style={{
+                  padding: '14px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--color-border)',
+                  background: 'var(--color-canvas)',
+                  display: 'grid',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    {s.status === 'pending' && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select suggestion ${s.id}`}
+                        checked={selectedSuggestionIds.includes(s.id)}
+                        onChange={(e) =>
+                          setSelectedSuggestionIds((prev) =>
+                            e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id),
+                          )
+                        }
+                      />
+                    )}
+                    <Badge variant={s.status === 'approved' ? 'approved' : s.status === 'rejected' ? 'rejected' : 'pending'}>
+                      AI {s.status}
+                    </Badge>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--color-text-secondary)' }}>
+                      {s.provider} / {s.model}
+                    </span>
+                  </div>
+
+                  {s.status === 'pending' && (
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={async () => {
+                          try {
+                            await reviewSuggestion.mutateAsync({ suggestionId: s.id, action: 'approve', payload: { version: s.version } });
+                            setBanner('AI suggestion approved.');
+                          } catch (err) {
+                            setErrMsg(err instanceof Error ? err.message : 'Approve failed.');
                           }
-                        />
-                      )}
-                      <Badge variant={s.status === 'approved' ? 'approved' : s.status === 'rejected' ? 'rejected' : 'pending'}>
-                        {s.status === 'pending' ? 'AI suggestion — not verified' : s.status}
-                      </Badge>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-                        {s.provider} / {s.model}
-                      </span>
+                        }}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={async () => {
+                          try {
+                            await reviewSuggestion.mutateAsync({ suggestionId: s.id, action: 'reject', payload: { version: s.version } });
+                            setBanner('AI suggestion rejected.');
+                          } catch (err) {
+                            setErrMsg(err instanceof Error ? err.message : 'Reject failed.');
+                          }
+                        }}
+                      >
+                        Reject
+                      </Button>
                     </div>
-                    {isPending && (
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() =>
-                            reviewSuggestion.mutate({
-                              suggestionId: s.id,
-                              action: 'approve',
-                              payload: { version: s.version },
-                            })
-                          }
-                        >
-                          Approve
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          onClick={() =>
-                            reviewSuggestion.mutate({
-                              suggestionId: s.id,
-                              action: 'reject',
-                              payload: { version: s.version },
-                            })
-                          }
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ fontSize: '0.92rem' }}>
-                    {payload.title && <div><strong>Suggested Title:</strong> {payload.title}</div>}
-                    {payload.caption && <div><strong>Suggested Caption:</strong> {payload.caption}</div>}
-                    {payload.category && <div><strong>Suggested Category:</strong> {payload.category}</div>}
-                    {payload.possible_event_date && <div><strong>Possible Date:</strong> {payload.possible_event_date}</div>}
-                    {payload.uncertainty_note && (
-                      <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-                        <strong>Uncertainty Note:</strong> {payload.uncertainty_note}
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
-              );
-            })}
+
+                <div style={{ display: 'grid', gap: '4px', fontSize: '0.94rem' }}>
+                  {Boolean(s.suggestion_json.title) && <div><strong>Suggested Title:</strong> {String(s.suggestion_json.title)}</div>}
+                  {Boolean(s.suggestion_json.caption) && <div><strong>Suggested Caption:</strong> {String(s.suggestion_json.caption)}</div>}
+                  {Boolean(s.suggestion_json.category) && <div><strong>Suggested Category:</strong> {String(s.suggestion_json.category)}</div>}
+                  {Boolean(s.suggestion_json.possible_event_date) && <div><strong>Possible Date:</strong> {String(s.suggestion_json.possible_event_date)}</div>}
+                  {Boolean(s.suggestion_json.uncertainty_note) && (
+                    <div style={{ color: 'var(--color-warning-text)' }}>
+                      <strong>Uncertainty:</strong> {String(s.suggestion_json.uncertainty_note)}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </Card>

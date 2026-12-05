@@ -1,7 +1,19 @@
-import { Check, Edit3, Sparkles, X } from 'lucide-react';
+import { Check, Pencil, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { useAppContext } from '../../../app/providers';
+import { PageHeader } from '../../../components/caregiver/PageHeader';
 import { AsyncErrorBlock, AsyncLoadingBlock, SuccessBanner } from '../../../components/ui/AsyncStateBar';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -16,7 +28,8 @@ import {
 import { useActivePatient } from '../patient-profile/useActivePatient';
 
 export function InsightsPage() {
-  const { activePatientId, activePatient, status } = useActivePatient();
+  const { t } = useAppContext();
+  const { activePatient, activePatientId, status } = useActivePatient();
   const insightsQuery = useInsightsQuery(activePatientId);
   const recsQuery = useRecommendationsQuery(activePatientId);
   const generateRec = useGenerateRecommendationMutation(activePatientId);
@@ -25,91 +38,107 @@ export function InsightsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
   if (status === 'loading' || insightsQuery.isLoading) {
-    return <AsyncLoadingBlock label="Calculating factual activity insights..." />;
+    return <AsyncLoadingBlock label="Loading activity insights..." />;
   }
+
   if (status === 'empty' || !activePatientId || !activePatient) {
     return (
       <EmptyState
-        title="No patient selected"
-        description="Select a patient profile to view factual activity summaries and adaptive recommendations."
-        action={<Link to="/caregiver/patient"><Button variant="primary">Patient Profile</Button></Link>}
+        title="No patient profile selected"
+        description="Create a patient profile to view session activity metrics."
+        action={
+          <Link to="/caregiver/patient">
+            <Button variant="primary">Manage Patient Profiles</Button>
+          </Link>
+        }
       />
     );
   }
+
   if (insightsQuery.error) {
-    return <AsyncErrorBlock message={(insightsQuery.error as Error).message} onRetry={() => insightsQuery.refetch()} />;
+    return (
+      <AsyncErrorBlock
+        message={(insightsQuery.error as Error).message}
+        onRetry={() => insightsQuery.refetch()}
+      />
+    );
   }
 
   const metrics = insightsQuery.data?.metrics;
-  const recs = recsQuery.data ?? [];
+  const observations = insightsQuery.data?.observations ?? [];
   const trends = metrics?.trends ?? [];
+  const categoriesUsed = metrics?.categories_used ?? [];
+  const recs = recsQuery.data ?? [];
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-      <div>
-        <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Caregiver Insights & Recommendations</h1>
-        <p style={{ margin: '6px 0 0', color: 'var(--color-text-secondary)' }}>
-          Factual engagement records for <strong>{activePatient.display_name}</strong>. These metrics record activity
-          history only and are not clinical or cognitive assessments.
-        </p>
-      </div>
+      <PageHeader
+        title="Activity Insights & Recommendations"
+        subtitle={t.insightsDisclaimer}
+        breadcrumbs={[{ label: 'Overview', to: '/caregiver/dashboard' }, { label: 'Activity Insights' }]}
+      />
 
       {banner && <SuccessBanner message={banner} />}
-
-      {metrics && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-4)' }}>
-          <Card tint="cyan">
-            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>Total Sessions</div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 700 }}>{metrics.total_sessions}</div>
-          </Card>
-          <Card tint="mint">
-            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>Completed Sessions</div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 700 }}>{metrics.completed_sessions}</div>
-          </Card>
-          <Card tint="lavender">
-            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>Memories Viewed</div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 700 }}>{metrics.memories_viewed_count}</div>
-          </Card>
-          <Card tint="peach">
-            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>Avg Duration</div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 700 }}>{Math.round(metrics.avg_duration_seconds / 60)} min</div>
-          </Card>
-        </div>
+      {errMsg && <AsyncErrorBlock message={errMsg} />}
+      {recsQuery.error && (
+        <AsyncErrorBlock message={(recsQuery.error as Error).message} onRetry={() => recsQuery.refetch()} />
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 'var(--space-5)' }}>
-        <Card title="Session Activity Over Time" subtitle="Number of guided sessions per period">
+      <div className="cg-grid-4">
+        <Card tone="cyan">
+          <div style={{ fontSize: '0.88rem', color: 'var(--color-info-text)', fontWeight: 600 }}>Total Sessions</div>
+          <div style={{ fontSize: '2rem', fontWeight: 700 }}>{metrics?.total_sessions ?? 0}</div>
+        </Card>
+        <Card tone="mint">
+          <div style={{ fontSize: '0.88rem', color: 'var(--color-success-text)', fontWeight: 600 }}>Completed Sessions</div>
+          <div style={{ fontSize: '2rem', fontWeight: 700 }}>{metrics?.completed_sessions ?? 0}</div>
+        </Card>
+        <Card tone="lavender">
+          <div style={{ fontSize: '0.88rem', color: 'var(--color-accent)', fontWeight: 600 }}>Memories Viewed</div>
+          <div style={{ fontSize: '2rem', fontWeight: 700 }}>{metrics?.memories_viewed_count ?? 0}</div>
+        </Card>
+        <Card tone="peach">
+          <div style={{ fontSize: '0.88rem', color: 'var(--color-warning-text)', fontWeight: 600 }}>Avg Duration</div>
+          <div style={{ fontSize: '2rem', fontWeight: 700 }}>
+            {Math.round((metrics?.avg_duration_seconds ?? 0) / 60)} min
+          </div>
+        </Card>
+      </div>
+
+      <div className="cg-grid-2">
+        <Card title="Session Activity Over Time">
           {trends.length === 0 ? (
-            <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>No session history recorded yet.</p>
+            <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>No session activity recorded yet.</p>
           ) : (
-            <div style={{ width: '100%', height: 240 }}>
-              <ResponsiveContainer width="100%" height="100%">
+            <div style={{ width: '100%', height: '240px' }}>
+              <ResponsiveContainer>
                 <BarChart data={trends}>
-                  <CartesianGrid strokeDasharray="3 3" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2D5BE" />
                   <XAxis dataKey="period" />
                   <YAxis allowDecimals={false} />
                   <Tooltip />
-                  <Bar dataKey="sessions" fill="#6b5ce7" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="sessions" fill="#855221" radius={[8, 8, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
         </Card>
 
-        <Card title="Session Duration (Minutes)" subtitle="Total minutes per period">
+        <Card title="Session Duration (Minutes)">
           {trends.length === 0 ? (
-            <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>No duration data recorded yet.</p>
+            <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>Duration chart will appear after sessions are recorded.</p>
           ) : (
-            <div style={{ width: '100%', height: 240 }}>
-              <ResponsiveContainer width="100%" height="100%">
+            <div style={{ width: '100%', height: '240px' }}>
+              <ResponsiveContainer>
                 <LineChart data={trends}>
-                  <CartesianGrid strokeDasharray="3 3" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2D5BE" />
                   <XAxis dataKey="period" />
-                  <YAxis />
+                  <YAxis allowDecimals={false} />
                   <Tooltip />
-                  <Line type="monotone" dataKey="durationMinutes" stroke="#0d9488" strokeWidth={3} />
+                  <Line type="monotone" dataKey="durationMinutes" stroke="#286348" strokeWidth={3} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -117,97 +146,143 @@ export function InsightsPage() {
         </Card>
       </div>
 
-      {/* Adaptive Recommendations */}
+      {/* Categories & Caregiver Observations */}
+      <div className="cg-grid-2">
+        <Card title="Categories Explored" subtitle="Observed from approved memories viewed during sessions.">
+          {categoriesUsed.length === 0 ? (
+            <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>No category activity recorded yet.</p>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {categoriesUsed.map((cat) => (
+                <Badge key={cat.category} tone="cyan">{cat.category} ({cat.count})</Badge>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card title={`Recent Caregiver Observations (${observations.length})`}>
+          {observations.length === 0 ? (
+            <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+              No observations recorded yet. Add notes on the <Link to="/caregiver/sessions">Guided Sessions</Link> page.
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '8px' }}>
+              {observations.slice(0, 5).map((obs) => (
+                <div key={obs.id} style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--color-canvas)', border: '1px solid var(--color-border)' }}>
+                  <div style={{ fontSize: '0.92rem' }}>{obs.note}</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: '3px' }}>
+                    {new Date(obs.created_at).toLocaleString()}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {/* AI Recommendations */}
       <Card
-        title="Adaptive Activity Recommendations"
-        subtitle="Optional suggestions based on approved memories and usage history"
+        title="Activity Recommendations (Optional & Caregiver-Reviewable)"
+        subtitle="Suggestions based solely on session activity counts and approved categories."
         actions={
           <Button
             variant="primary"
             size="sm"
-            onClick={async () => {
-              await generateRec.mutateAsync();
-              setBanner('Generated a new activity recommendation from usage history.');
-            }}
             disabled={generateRec.isPending}
+            onClick={async () => {
+              setErrMsg(null);
+              try {
+                await generateRec.mutateAsync();
+                setBanner('Generated a new activity suggestion.');
+              } catch (err) {
+                setErrMsg(err instanceof Error ? err.message : 'Could not generate suggestion.');
+              }
+            }}
           >
-            <Sparkles size={15} aria-hidden="true" /> {generateRec.isPending ? 'Generating...' : 'Suggest Next Activity'}
+            <Sparkles size={16} aria-hidden="true" />
+            {generateRec.isPending ? 'Generating...' : 'Suggest Next Activity'}
           </Button>
         }
       >
         {recs.length === 0 ? (
-          <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>
-            No recommendations yet. Click "Suggest Next Activity" to create one based on approved memories.
+          <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+            No recommendations yet. Click &ldquo;Suggest Next Activity&rdquo; above.
           </p>
         ) : (
           <div style={{ display: 'grid', gap: '12px' }}>
-            {recs.map((rec) => (
-              <div
-                key={rec.id}
-                style={{
-                  padding: '14px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-light-grey)',
-                  background: rec.status === 'pending' ? 'var(--color-soft-lavender)' : 'var(--color-surface-subtle)',
-                  display: 'grid',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>{rec.title}</strong>
-                  <Badge variant={rec.status === 'accepted' ? 'approved' : rec.status === 'dismissed' ? 'rejected' : 'pending'}>
-                    {rec.status}
-                  </Badge>
-                </div>
+            {recs.map((rec) => {
+              const isEditing = editingId === rec.id;
+              return (
+                <div
+                  key={rec.id}
+                  style={{
+                    padding: '14px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border)',
+                    background: 'var(--color-canvas)',
+                    display: 'grid',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong>{rec.title}</strong>
+                    <Badge tone={rec.status === 'accepted' ? 'mint' : rec.status === 'dismissed' ? 'grey' : 'peach'}>
+                      {rec.status}
+                    </Badge>
+                  </div>
 
-                {editingId === rec.id ? (
-                  <div style={{ display: 'grid', gap: '8px' }}>
-                    <textarea
-                      rows={2}
-                      value={editText}
-                      onChange={(e) => setEditText(e.target.value)}
-                      style={{ padding: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-light-grey)' }}
-                    />
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                  {isEditing ? (
+                    <div style={{ display: 'grid', gap: '8px' }}>
+                      <textarea
+                        rows={2}
+                        value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                      />
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={async () => {
+                            await feedbackRec.mutateAsync({ id: rec.id, action: 'edited', edited_text: editText });
+                            setEditingId(null);
+                            setBanner('Recommendation updated.');
+                          }}
+                        >
+                          Save Edit
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => setEditingId(null)}>Cancel</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+                      {rec.edited_text || rec.recommendation_text}
+                    </p>
+                  )}
+
+                  {rec.status === 'pending' && !isEditing && (
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <Button size="sm" variant="primary" onClick={() => feedbackRec.mutate({ id: rec.id, action: 'accepted' })}>
+                        <Check size={14} aria-hidden="true" /> Accept
+                      </Button>
                       <Button
                         size="sm"
-                        variant="primary"
-                        onClick={async () => {
-                          await feedbackRec.mutateAsync({ id: rec.id, action: 'edited', edited_text: editText });
-                          setEditingId(null);
+                        variant="secondary"
+                        onClick={() => {
+                          setEditingId(rec.id);
+                          setEditText(rec.edited_text || rec.recommendation_text);
                         }}
                       >
-                        Save Edit
+                        <Pencil size={14} aria-hidden="true" /> Edit
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+                      <Button size="sm" variant="ghost" onClick={() => feedbackRec.mutate({ id: rec.id, action: 'dismissed' })}>
+                        <X size={14} aria-hidden="true" /> Dismiss
+                      </Button>
                     </div>
-                  </div>
-                ) : (
-                  <p style={{ margin: 0 }}>{rec.edited_text || rec.recommendation_text}</p>
-                )}
-
-                {rec.status === 'pending' && editingId !== rec.id && (
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <Button size="sm" variant="primary" onClick={() => feedbackRec.mutate({ id: rec.id, action: 'accepted' })}>
-                      <Check size={14} aria-hidden="true" /> Accept
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="soft"
-                      onClick={() => {
-                        setEditingId(rec.id);
-                        setEditText(rec.recommendation_text);
-                      }}
-                    >
-                      <Edit3 size={14} aria-hidden="true" /> Edit
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => feedbackRec.mutate({ id: rec.id, action: 'dismissed' })}>
-                      <X size={14} aria-hidden="true" /> Dismiss
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </Card>

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, status
 
 from app.api.deps import (
     get_current_user,
@@ -7,6 +7,7 @@ from app.api.deps import (
     require_patient_owner,
 )
 from app.core.security import AuthenticatedUser
+from app.repositories.patient_repository import get_supabase_admin
 from app.schemas.memory import (
     ApprovalStatus,
     BulkSuggestionReviewRequest,
@@ -30,6 +31,7 @@ from app.schemas.memory import (
     UploadIntentRequest,
     UploadIntentResponse,
 )
+from app.services.memory_graph_service import MemoryGraphService
 from app.services.memory_service import MemoryService
 
 router = APIRouter(tags=["memories"])
@@ -43,10 +45,18 @@ router = APIRouter(tags=["memories"])
 @router.post("/memories", response_model=MemoryRead, status_code=status.HTTP_201_CREATED)
 def create_memory(
     payload: MemoryCreate,
+    background_tasks: BackgroundTasks,
     current_user: AuthenticatedUser = Depends(get_current_user),
     service: MemoryService = Depends(get_memory_service),
 ):
-    return service.create_memory(user_id=current_user.id, payload=payload)
+    mem = service.create_memory(user_id=current_user.id, payload=payload)
+    background_tasks.add_task(
+        MemoryGraphService().on_memory_created,
+        user_id=current_user.id,
+        patient_id=str(payload.patient_id),
+        memory=mem,
+    )
+    return mem
 
 
 @router.get("/patients/{patient_id}/memories", response_model=list[MemoryRead])
@@ -86,28 +96,37 @@ def update_draft_memory(
     patient_id: str,
     memory_id: str,
     payload: MemoryUpdate,
+    background_tasks: BackgroundTasks,
     _access: dict = Depends(require_patient_access),
     current_user: AuthenticatedUser = Depends(get_current_user),
     service: MemoryService = Depends(get_memory_service),
 ):
-    return service.update_draft_memory(
+    mem = service.update_draft_memory(
         user_id=current_user.id,
         patient_id=patient_id,
         memory_id=memory_id,
         payload=payload,
     )
+    background_tasks.add_task(
+        MemoryGraphService().on_memory_updated,
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory=mem,
+    )
+    return mem
 
 
 @router.post("/patients/{patient_id}/memories/{memory_id}/approve", response_model=MemoryRead)
 def publish_memory(
     patient_id: str,
     memory_id: str,
+    background_tasks: BackgroundTasks,
     payload: MemoryApprovalRequest = Body(default_factory=MemoryApprovalRequest),
     _owner: dict = Depends(require_patient_owner),
     current_user: AuthenticatedUser = Depends(get_current_user),
     service: MemoryService = Depends(get_memory_service),
 ):
-    return service.set_memory_approval(
+    mem = service.set_memory_approval(
         user_id=current_user.id,
         user_email=current_user.email,
         patient_id=patient_id,
@@ -115,6 +134,13 @@ def publish_memory(
         new_status="approved",
         note=payload.note,
     )
+    background_tasks.add_task(
+        MemoryGraphService().on_memory_updated,
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory=mem,
+    )
+    return mem
 
 
 @router.post("/patients/{patient_id}/memories/{memory_id}/reject", response_model=MemoryRead)
@@ -162,11 +188,18 @@ def unpublish_memory(
 def delete_memory(
     patient_id: str,
     memory_id: str,
+    background_tasks: BackgroundTasks,
     _owner: dict = Depends(require_patient_owner),
     current_user: AuthenticatedUser = Depends(get_current_user),
     service: MemoryService = Depends(get_memory_service),
 ):
     service.delete_memory(
+        user_id=current_user.id,
+        patient_id=patient_id,
+        memory_id=memory_id,
+    )
+    background_tasks.add_task(
+        MemoryGraphService().on_memory_deleted,
         user_id=current_user.id,
         patient_id=patient_id,
         memory_id=memory_id,
@@ -469,6 +502,24 @@ def delete_collection(
     )
 
 
+@router.get("/patients/{patient_id}/collections/{collection_id}/items")
+def list_collection_items(
+    patient_id: str,
+    collection_id: str,
+    _access: dict = Depends(require_patient_access),
+):
+    sb = get_supabase_admin()
+    res = (
+        sb.table("collection_items")
+        .select("id, collection_id, memory_id, patient_id, sort_order, created_at")
+        .eq("patient_id", patient_id)
+        .eq("collection_id", collection_id)
+        .order("sort_order")
+        .execute()
+    )
+    return res.data or []
+
+
 @router.post(
     "/patients/{patient_id}/collections/{collection_id}/items",
     response_model=CollectionItemRead,
@@ -550,6 +601,8 @@ def organise_memory_with_curator(
         existing_title=mem.get("title") or "",
     )
 
+    actual_provider = "groq" if any(k in model_used.lower() for k in ("qwen", "llama", "groq")) else "gemini"
+
     inserted = (
         sb.table("memory_ai_suggestions")
         .insert(
@@ -557,7 +610,7 @@ def organise_memory_with_curator(
                 "memory_id": memory_id,
                 "patient_id": patient_id,
                 "media_id": media_id,
-                "provider": "gemini",
+                "provider": actual_provider,
                 "model": model_used,
                 "suggestion_type": "metadata_bundle",
                 "suggestion_json": suggestion_payload.model_dump(),

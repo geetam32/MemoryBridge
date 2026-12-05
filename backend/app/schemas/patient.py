@@ -9,6 +9,18 @@ class AccessibilityPreferences(BaseModel):
     high_contrast: bool = False
     reduced_motion: bool = False
     notes: str = Field(default="", max_length=500)
+    interface_mode: Literal["independent", "simplified", "assisted"] = "independent"
+    text_scale: Literal["normal", "large", "extra_large"] = "normal"
+    speech_speed: Literal["slow", "normal", "gentle"] = "normal"
+    show_orientation: bool = True
+    orientation_message: str = Field(default="", max_length=200)
+    enable_family_album: bool = True
+    enable_guided_journey: bool = True
+    enable_suggestions: bool = True
+    enable_narration: bool = True
+    assisted_activity: Literal["memories", "talk", "family", "journey"] = "memories"
+    caregiver_contact_name: str = Field(default="", max_length=120)
+    caregiver_contact_phone: str = Field(default="", max_length=40)
 
 
 class PatientCreate(BaseModel):
@@ -31,6 +43,7 @@ class PatientUpdate(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     preferred_language: Literal["en", "te", "mixed"] | None = None
     accessibility_preferences: AccessibilityPreferences | None = None
+    speech_cloud_consent: bool | None = None
 
     @field_validator("display_name")
     @classmethod
@@ -48,6 +61,7 @@ class PatientRead(BaseModel):
     display_name: str
     preferred_language: Literal["en", "te", "mixed"]
     accessibility_preferences: AccessibilityPreferences
+    speech_cloud_consent: bool = False
     created_by: str
     created_at: datetime
     updated_at: datetime

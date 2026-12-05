@@ -50,6 +50,8 @@ export interface MemoryRead {
   category: MemoryCategory;
   event_date: string | null;
   people_notes: string | null;
+  location_text?: string | null;
+  group_caption?: string | null;
   language: MemoryLanguage;
   approval_status: ApprovalStatus;
   approved_by: string | null;

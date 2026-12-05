@@ -1,181 +1,289 @@
-import { CalendarClock, ExternalLink, Play, Plus } from 'lucide-react';
+import { ExternalLink, MessageSquarePlus, Play, StopCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AsyncErrorBlock, AsyncLoadingBlock, SuccessBanner } from '../../../components/ui/AsyncStateBar';
+import { PageHeader } from '../../../components/caregiver/PageHeader';
+import {
+  AsyncErrorBlock,
+  AsyncLoadingBlock,
+  SuccessBanner,
+} from '../../../components/ui/AsyncStateBar';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import {
+  useCollectionsQuery,
   useCreateObservationMutation,
   useCreateSessionMutation,
   useObservationsQuery,
   useSessionsQuery,
+  useUpdateSessionStatusMutation,
 } from '../../../lib/api/hooks';
 import { useActivePatient } from '../patient-profile/useActivePatient';
 
 export function SessionsPage() {
-  const { activePatientId, activePatient, status } = useActivePatient();
+  const { activePatient, activePatientId, status } = useActivePatient();
   const sessionsQuery = useSessionsQuery(activePatientId);
+  const collectionsQuery = useCollectionsQuery(activePatientId);
   const observationsQuery = useObservationsQuery(activePatientId);
   const createSession = useCreateSessionMutation(activePatientId);
+  const updateSession = useUpdateSessionStatusMutation(activePatientId);
   const createObservation = useCreateObservationMutation(activePatientId);
 
   const [sessionTitle, setSessionTitle] = useState('Afternoon Reminiscence');
   const [sessionLang, setSessionLang] = useState<'en' | 'te' | 'mixed'>('en');
-  const [launchedLink, setLaunchedLink] = useState<string | null>(null);
+  const [collectionId, setCollectionId] = useState<string>('');
+  const [createdSession, setCreatedSession] = useState<{ id: string; title: string; patient_access_token?: string } | null>(null);
   const [obsNote, setObsNote] = useState('');
-  const [obsSessionId, setObsSessionId] = useState<string>('');
+  const [obsSessionId, setObsSessionId] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
   if (status === 'loading') {
-    return <AsyncLoadingBlock label="Loading sessions..." />;
+    return <AsyncLoadingBlock label="Loading guided sessions..." />;
   }
+
   if (status === 'empty' || !activePatientId || !activePatient) {
     return (
       <EmptyState
-        title="No patient selected"
-        description="Select or create a patient profile to start guided reminiscence sessions."
-        action={<Link to="/caregiver/patient"><Button variant="primary">Patient Profile</Button></Link>}
+        title="No patient profile selected"
+        description="Create a patient profile first to launch guided memory sessions."
+        action={
+          <Link to="/caregiver/patient">
+            <Button variant="primary">Manage Patient Profiles</Button>
+          </Link>
+        }
       />
     );
   }
 
-  const sessions = sessionsQuery.data ?? [];
-  const observations = observationsQuery.data ?? [];
-
   const handleStartSession = async (e: FormEvent) => {
     e.preventDefault();
-    const created = await createSession.mutateAsync({
-      patient_id: activePatientId,
-      title: sessionTitle.trim() || 'Guided Reminiscence Session',
-      language: sessionLang,
-    });
-    const url = `/experience/${created.id}?token=${encodeURIComponent(created.patient_access_token || '')}`;
-    setLaunchedLink(url);
-    setBanner('Authorised patient session created. Open the patient experience link below.');
+    setErrMsg(null);
+    setBanner(null);
+    try {
+      const res = await createSession.mutateAsync({
+        patient_id: activePatientId,
+        collection_id: collectionId || undefined,
+        title: sessionTitle.trim() || 'Afternoon Reminiscence',
+        language: sessionLang,
+      });
+      setCreatedSession(res);
+      setBanner('Authorised patient session created.');
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Could not start session.');
+    }
   };
 
   const handleAddObservation = async (e: FormEvent) => {
     e.preventDefault();
     if (!obsNote.trim()) return;
-    await createObservation.mutateAsync({
-      session_id: obsSessionId || null,
-      note: obsNote.trim(),
-    });
-    setObsNote('');
-    setBanner('Caregiver observation saved.');
+    setErrMsg(null);
+    try {
+      await createObservation.mutateAsync({
+        session_id: obsSessionId || undefined,
+        note: obsNote.trim(),
+      });
+      setObsNote('');
+      setBanner('Caregiver observation saved.');
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : 'Could not save observation.');
+    }
   };
+
+  const sessions = sessionsQuery.data ?? [];
+  const observations = observationsQuery.data ?? [];
+  const collections = collectionsQuery.data ?? [];
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-      <div>
-        <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Sessions & Caregiver Observations</h1>
-        <p style={{ margin: '6px 0 0', color: 'var(--color-text-secondary)' }}>
-          Start an authorised patient reminiscence session and record neutral, factual observations for{' '}
-          <strong>{activePatient.display_name}</strong>.
-        </p>
-      </div>
+      <PageHeader
+        title="Guided Sessions & Observations"
+        subtitle={`Launch authorised patient sessions for ${activePatient.display_name} and record caregiver notes.`}
+        breadcrumbs={[{ label: 'Overview', to: '/caregiver/dashboard' }, { label: 'Guided Sessions' }]}
+      />
 
       {banner && <SuccessBanner message={banner} />}
-      {sessionsQuery.error && <AsyncErrorBlock message={(sessionsQuery.error as Error).message} />}
+      {errMsg && <AsyncErrorBlock message={errMsg} />}
+      {sessionsQuery.error && (
+        <AsyncErrorBlock message={(sessionsQuery.error as Error).message} onRetry={() => sessionsQuery.refetch()} />
+      )}
 
-      <Card title="Start Authorised Patient Session" subtitle="Generates a session-scoped access link for the simplified patient UI">
-        <form onSubmit={handleStartSession} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', alignItems: 'end' }}>
-          <label style={{ display: 'grid', gap: '6px' }}>
-            <span style={{ fontWeight: 600 }}>Session Title</span>
-            <input
-              value={sessionTitle}
-              onChange={(e) => setSessionTitle(e.target.value)}
-              style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: '6px' }}>
-            <span style={{ fontWeight: 600 }}>Language Mode</span>
-            <select
-              value={sessionLang}
-              onChange={(e) => setSessionLang(e.target.value as 'en' | 'te' | 'mixed')}
-              style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
-            >
-              <option value="en">English</option>
-              <option value="te">Telugu (తెలుగు)</option>
-              <option value="mixed">Tenglish (Telugu + English)</option>
-            </select>
-          </label>
-          <Button type="submit" variant="primary" disabled={createSession.isPending}>
-            <Play size={16} aria-hidden="true" /> Start Patient Session
-          </Button>
+      <Card title="Start Authorised Patient Session" subtitle="Generates a one-time patient access link scoped to approved memories.">
+        <form onSubmit={handleStartSession} style={{ display: 'grid', gap: '14px' }}>
+          <div className="cg-grid-3">
+            <div>
+              <label htmlFor="sess-title" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                Session Title
+              </label>
+              <input
+                id="sess-title"
+                value={sessionTitle}
+                onChange={(e) => setSessionTitle(e.target.value)}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="sess-lang" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                Language Mode
+              </label>
+              <select
+                id="sess-lang"
+                value={sessionLang}
+                onChange={(e) => setSessionLang(e.target.value as 'en' | 'te' | 'mixed')}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+              >
+                <option value="en">English</option>
+                <option value="te">Telugu (తెలుగు)</option>
+                <option value="mixed">Tenglish (Mixed)</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="sess-col" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                Collection Scope (optional)
+              </label>
+              <select
+                id="sess-col"
+                value={collectionId}
+                onChange={(e) => setCollectionId(e.target.value)}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+              >
+                <option value="">All approved memories</option>
+                {collections.map((c) => (
+                  <option key={c.id} value={c.id}>{c.title}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <Button type="submit" variant="primary" disabled={createSession.isPending}>
+              <Play size={16} aria-hidden="true" />
+              {createSession.isPending ? 'Creating Session...' : 'Start Patient Session'}
+            </Button>
+          </div>
         </form>
 
-        {launchedLink && (
-          <div style={{ marginTop: '14px', padding: '12px', borderRadius: 'var(--radius-md)', background: 'var(--color-mint-green)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-            <span>Authorised session ready!</span>
-            <Link to={launchedLink}>
-              <Button variant="primary" size="sm">
-                Open Patient Experience <ExternalLink size={14} aria-hidden="true" />
+        {createdSession && (
+          <div
+            style={{
+              marginTop: '14px',
+              padding: '14px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--color-mint-green)',
+              border: '1px solid var(--color-border)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 700 }}>Patient Experience Ready</div>
+              <div style={{ fontSize: '0.88rem', color: 'var(--color-text-secondary)' }}>
+                Session &ldquo;{createdSession.title}&rdquo; is active.
+              </div>
+            </div>
+            <Link to={`/experience/${createdSession.id}${createdSession.patient_access_token ? `?token=${encodeURIComponent(createdSession.patient_access_token)}` : ''}`}>
+              <Button variant="primary">
+                Open Patient Experience <ExternalLink size={16} aria-hidden="true" />
               </Button>
             </Link>
           </div>
         )}
       </Card>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 'var(--space-5)' }}>
-        <Card title="Session History" subtitle="Recorded guided reminiscence sessions">
+      <div className="cg-grid-2" style={{ alignItems: 'start' }}>
+        <Card title="Session History">
           {sessionsQuery.isLoading ? (
-            <AsyncLoadingBlock label="Loading sessions..." />
+            <AsyncLoadingBlock />
           ) : sessions.length === 0 ? (
-            <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>No sessions recorded yet.</p>
+            <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>No sessions started yet.</p>
           ) : (
             <div style={{ display: 'grid', gap: '10px' }}>
               {sessions.map((s) => (
-                <div key={s.id} style={{ padding: '12px', borderRadius: 'var(--radius-md)', background: 'var(--color-surface-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div
+                  key={s.id}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--color-canvas)',
+                    border: '1px solid var(--color-border)',
+                  }}
+                >
                   <div>
-                    <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <CalendarClock size={15} aria-hidden="true" /> {s.title}
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>
-                      {new Date(s.started_at).toLocaleString()} • {s.language.toUpperCase()}
+                    <div style={{ fontWeight: 600 }}>{s.title}</div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--color-text-secondary)' }}>
+                      {new Date(s.started_at).toLocaleString()} · {s.language.toUpperCase()}
                     </div>
                   </div>
-                  <Badge variant={s.status === 'completed' ? 'approved' : 'pending'}>{s.status}</Badge>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <Badge tone={s.status === 'completed' ? 'mint' : 'peach'}>{s.status}</Badge>
+                    {s.status !== 'completed' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={updateSession.isPending}
+                        onClick={() => updateSession.mutate({ sessionId: s.id, status: 'completed' })}
+                      >
+                        <StopCircle size={14} /> End
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </Card>
 
-        <Card title="Caregiver Observations" subtitle="Neutral, factual notes entered by the caregiver">
-          <form onSubmit={handleAddObservation} style={{ display: 'grid', gap: '10px', marginBottom: '16px' }}>
+        <Card title="Caregiver Observations">
+          <form onSubmit={handleAddObservation} style={{ display: 'grid', gap: '10px', marginBottom: '14px' }}>
             <select
+              aria-label="Related session"
               value={obsSessionId}
               onChange={(e) => setObsSessionId(e.target.value)}
-              style={{ padding: '9px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
+              style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
             >
               <option value="">General observation (no specific session)</option>
               {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.title} ({new Date(s.started_at).toLocaleDateString()})</option>
+                <option key={s.id} value={s.id}>
+                  {s.title} ({new Date(s.started_at).toLocaleDateString()})
+                </option>
               ))}
             </select>
             <textarea
               rows={3}
               required
+              placeholder="Write a brief observation (e.g., 'Enjoyed looking at garden photos')"
               value={obsNote}
               onChange={(e) => setObsNote(e.target.value)}
-              placeholder="Write a factual observation (e.g., 'Enjoyed looking at the 2018 picnic photos in Telugu mode')..."
-              style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
+              style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
             />
-            <Button type="submit" variant="soft" disabled={createObservation.isPending}>
-              <Plus size={15} aria-hidden="true" /> Add Observation
+            <Button type="submit" variant="secondary" disabled={createObservation.isPending}>
+              <MessageSquarePlus size={16} aria-hidden="true" />
+              {createObservation.isPending ? 'Saving...' : 'Add Observation'}
             </Button>
           </form>
 
-          {observations.length === 0 ? (
-            <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>No observations recorded yet.</p>
+          {observationsQuery.isLoading ? (
+            <AsyncLoadingBlock />
+          ) : observationsQuery.error ? (
+            <AsyncErrorBlock message={(observationsQuery.error as Error).message} />
+          ) : observations.length === 0 ? (
+            <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>No observations recorded yet.</p>
           ) : (
             <div style={{ display: 'grid', gap: '8px' }}>
               {observations.map((o) => (
-                <div key={o.id} style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}>
-                  <div style={{ fontSize: '0.9rem' }}>{o.note}</div>
+                <div key={o.id} style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--color-canvas)', border: '1px solid var(--color-border)' }}>
+                  <div style={{ fontSize: '0.94rem' }}>{o.note}</div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
                     {new Date(o.created_at).toLocaleString()}
                   </div>

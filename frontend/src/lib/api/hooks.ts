@@ -341,8 +341,8 @@ export interface ApiVideoJob {
   patient_id: string;
   collection_id: string | null;
   title: string;
-  provider: 'magichour' | 'replicate';
-  status: 'queued' | 'planning' | 'generating_clips' | 'composing' | 'ready' | 'failed';
+  provider: 'ffmpeg_slideshow' | 'magichour' | 'replicate';
+  status: 'queued' | 'planning' | 'generating_clips' | 'composing' | 'rendering' | 'ready' | 'failed';
   approval_status: 'pending_review' | 'approved' | 'rejected';
   progress: number;
   storyboard_json: Array<{ memory_id: string; title: string; caption: string; motion_prompt: string }>;
@@ -523,6 +523,300 @@ export function useMarkNotificationReadMutation() {
     mutationFn: (id: string) => apiRequest(`/api/v1/notifications/${id}/read`, { method: 'POST' }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Caregiver v2: Collections Items, Media Delete, Video Cancel/Delete, Sessions
+// ---------------------------------------------------------------------------
+
+export function useCollectionItemsQuery(patientId: string | null, collectionId: string | null) {
+  return useQuery({
+    queryKey: ['collection-items', patientId, collectionId],
+    queryFn: () =>
+      apiRequest<Array<{ id: string; collection_id: string; memory_id: string; sort_order: number }>>(
+        `/api/v1/patients/${patientId}/collections/${collectionId}/items`,
+      ),
+    enabled: Boolean(patientId && collectionId),
+  });
+}
+
+export function useUpdateCollectionMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ collectionId, title, description }: { collectionId: string; title?: string; description?: string }) =>
+      apiRequest(`/api/v1/patients/${patientId}/collections/${collectionId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title, description }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['collections', patientId] });
+    },
+  });
+}
+
+export function useDeleteCollectionMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (collectionId: string) =>
+      apiRequest(`/api/v1/patients/${patientId}/collections/${collectionId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['collections', patientId] });
+    },
+  });
+}
+
+export function useDeleteMediaMutation(patientId: string | null, memoryId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mediaId: string) =>
+      apiRequest(`/api/v1/patients/${patientId}/memories/${memoryId}/media/${mediaId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['memory', patientId, memoryId] });
+      qc.invalidateQueries({ queryKey: ['memories', patientId] });
+    },
+  });
+}
+
+export function useCancelVideoJobMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId: string) => apiRequest<ApiVideoJob>(`/api/v1/videos/${jobId}/cancel`, { method: 'POST' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['video-jobs', patientId] });
+    },
+  });
+}
+
+export function useDeleteVideoJobMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId: string) => apiRequest(`/api/v1/videos/${jobId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['video-jobs', patientId] });
+    },
+  });
+}
+
+export function useUpdateSessionStatusMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, status }: { sessionId: string; status: 'active' | 'paused' | 'completed' }) =>
+      apiRequest(`/api/v1/sessions/${sessionId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sessions', patientId] });
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Family Members, Help Requests, Patient Access, Companion Answers
+// ---------------------------------------------------------------------------
+
+export interface ApiFamilyMember {
+  id: string;
+  patient_id: string;
+  preferred_name: string;
+  relationship: string;
+  introduction: string;
+  photo_url?: string | null;
+  voice_url?: string | null;
+  contact_phone?: string | null;
+  contact_label?: string | null;
+  is_visible: boolean;
+  sort_order: number;
+}
+
+export function useFamilyMembersQuery(patientId: string | null) {
+  return useQuery({
+    queryKey: ['family-members', patientId],
+    queryFn: () => apiRequest<ApiFamilyMember[]>(`/api/v1/patients/${patientId}/family`),
+    enabled: Boolean(patientId),
+  });
+}
+
+export function useCreateFamilyMemberMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      preferred_name: string;
+      relationship: string;
+      introduction?: string;
+      contact_phone?: string;
+      contact_label?: string;
+      is_visible?: boolean;
+    }) =>
+      apiRequest<ApiFamilyMember>(`/api/v1/patients/${patientId}/family`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['family-members', patientId] });
+    },
+  });
+}
+
+export function useUpdateFamilyMemberMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ memberId, ...payload }: { memberId: string; preferred_name?: string; relationship?: string; introduction?: string; contact_phone?: string; contact_label?: string; is_visible?: boolean }) =>
+      apiRequest<ApiFamilyMember>(`/api/v1/patients/${patientId}/family/${memberId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['family-members', patientId] });
+    },
+  });
+}
+
+export function useDeleteFamilyMemberMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (memberId: string) =>
+      apiRequest(`/api/v1/patients/${patientId}/family/${memberId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['family-members', patientId] });
+    },
+  });
+}
+
+export interface ApiHelpRequest {
+  id: string;
+  patient_id: string;
+  session_id: string | null;
+  status: 'open' | 'acknowledged' | 'resolved';
+  note: string;
+  created_at: string;
+}
+
+export function useHelpRequestsQuery(patientId: string | null) {
+  return useQuery({
+    queryKey: ['help-requests', patientId],
+    queryFn: () => apiRequest<ApiHelpRequest[]>(`/api/v1/patients/${patientId}/help-requests`),
+    enabled: Boolean(patientId),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useUpdateHelpRequestMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, status }: { requestId: string; status: 'open' | 'acknowledged' | 'resolved' }) =>
+      apiRequest<ApiHelpRequest>(`/api/v1/patients/${patientId}/help-requests/${requestId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['help-requests', patientId] });
+    },
+  });
+}
+
+export interface ApiPatientAccess {
+  id: string;
+  caregiver_id: string;
+  patient_id: string;
+  role: 'owner' | 'family';
+  status: 'active' | 'revoked';
+  created_at: string;
+}
+
+export function usePatientAccessQuery(patientId: string | null) {
+  return useQuery({
+    queryKey: ['patient-access', patientId],
+    queryFn: () => apiRequest<ApiPatientAccess[]>(`/api/v1/patients/${patientId}/access`),
+    enabled: Boolean(patientId),
+  });
+}
+
+export function useGrantPatientAccessMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { caregiver_id: string; role: 'owner' | 'family' }) =>
+      apiRequest<ApiPatientAccess>(`/api/v1/patients/${patientId}/access`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-access', patientId] });
+    },
+  });
+}
+
+export function useUpdatePatientAccessMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ accessId, status }: { accessId: string; status: 'active' | 'revoked' }) =>
+      apiRequest<ApiPatientAccess>(`/api/v1/patients/${patientId}/access/${accessId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient-access', patientId] });
+    },
+  });
+}
+
+export interface ApiCompanionAnswer {
+  id: string;
+  memory_id: string;
+  patient_id: string;
+  question_id: string;
+  question_text: string;
+  question_aliases: string[];
+  answer_text: string;
+  language: 'en' | 'te' | 'mixed';
+  approval_status: 'pending_review' | 'approved' | 'rejected';
+  updated_at: string;
+}
+
+export function useCompanionAnswersQuery(patientId: string | null) {
+  return useQuery({
+    queryKey: ['companion-answers', patientId],
+    queryFn: () => apiRequest<ApiCompanionAnswer[]>(`/api/v1/patients/${patientId}/companion-answers`),
+    enabled: Boolean(patientId),
+  });
+}
+
+export function useUpsertCompanionAnswerMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      memoryId,
+      ...payload
+    }: {
+      memoryId: string;
+      question_id: string;
+      question_text: string;
+      question_aliases: string[];
+      answer_text: string;
+      language: 'en' | 'te' | 'mixed';
+    }) =>
+      apiRequest<ApiCompanionAnswer>(
+        `/api/v1/patients/${patientId}/memories/${memoryId}/companion-answers`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['companion-answers', patientId] });
+    },
+  });
+}
+
+export function useDeleteCompanionAnswerMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (answerId: string) =>
+      apiRequest(`/api/v1/patients/${patientId}/companion-answers/${answerId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['companion-answers', patientId] });
     },
   });
 }

@@ -5,7 +5,7 @@ import hashlib
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, File, Form, Header, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile, status
 from pydantic import BaseModel, Field
 
 from app.agents.conversation_companion import (
@@ -13,9 +13,11 @@ from app.agents.conversation_companion import (
     select_memory_companion_reply,
 )
 from app.agents.orchestrator import orchestrator
+from app.api.deps import get_current_user, require_patient_access
 from app.api.v1.sessions import authorize_session_access
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.security import AuthenticatedUser
 from app.providers.speech import speech_provider
 from app.repositories.patient_repository import get_supabase_admin
 
@@ -64,7 +66,7 @@ def _load_authorized_memory_bundle(
     col_id = session_row.get("collection_id")
     if col_id:
         col_res = (
-            sb.table("memory_collection_items")
+            sb.table("collection_items")
             .select("memory_id")
             .eq("collection_id", col_id)
             .eq("memory_id", memory_id)
@@ -539,10 +541,26 @@ async def conversation_turn(
         token_query=token,
     )
     patient_id = session_row["patient_id"]
+    sb = get_supabase_admin()
+
+    pat_res = (
+        sb.table("patients")
+        .select("id, speech_cloud_consent")
+        .eq("id", patient_id)
+        .limit(1)
+        .execute()
+    )
+    speech_consent = bool(pat_res.data and pat_res.data[0].get("speech_cloud_consent", False))
 
     transcript = (text or "").strip()
     stt_info = None
     if audio is not None:
+        if not speech_consent:
+            raise AppError(
+                status_code=403,
+                code="SPEECH_CONSENT_REQUIRED",
+                message="Caregiver consent is required before sending microphone audio to cloud speech services.",
+            )
         audio_bytes = await audio.read()
         mime_type = audio.content_type or "audio/webm"
         transcript, stt_provider, stt_model, stt_latency = speech_provider.transcribe(
@@ -554,8 +572,6 @@ async def conversation_turn(
 
     if not transcript:
         raise AppError(400, "EMPTY_INPUT", "Please speak or type a message.")
-
-    sb = get_supabase_admin()
     mem_query = (
         sb.table("memories")
         .select("id, title, caption, story_text, category, event_date, people_notes")
@@ -576,11 +592,25 @@ async def conversation_turn(
     )
     recent_turns = turns_res.data or []
 
+    graph_context_text = ""
+    try:
+        from app.services.memory_graph_service import MemoryGraphService
+
+        graph_ctx = MemoryGraphService().retrieve_verified_context(
+            patient_id=patient_id,
+            query=transcript,
+            max_items=8,
+        )
+        graph_context_text = graph_ctx.get("context_text", "")
+    except Exception:
+        graph_context_text = ""
+
     reply = orchestrator.run_conversation_turn(
         participant_message=transcript,
         language=language,
         approved_memories=approved_memories,
         recent_turns=recent_turns,
+        graph_context=graph_context_text,
     )
 
     sb.table("conversation_turns").insert(
@@ -627,7 +657,7 @@ async def conversation_turn(
     audio_mime = None
     audio_status = "unavailable"
     tts_info = None
-    if synthesize_speech:
+    if synthesize_speech and speech_consent:
         try:
             tts_bytes, tts_mime, tts_model, tts_latency = speech_provider.synthesize(
                 text=reply.response_text,
@@ -639,6 +669,8 @@ async def conversation_turn(
             tts_info = {"model": tts_model, "latency_ms": tts_latency}
         except Exception as exc:
             tts_info = {"error": str(exc)}
+    elif synthesize_speech and not speech_consent:
+        audio_status = "consent_required"
 
     return {
         "request_id": request_id,
@@ -705,3 +737,69 @@ def synthesize_tts(
         "model": tts_model,
         "latency_ms": tts_latency,
     }
+
+
+class CompanionAnswerUpsert(BaseModel):
+    question_id: str = Field(min_length=1, max_length=80)
+    question_text: str = Field(min_length=1, max_length=300)
+    question_aliases: list[str] = Field(default_factory=list)
+    answer_text: str = Field(min_length=1, max_length=2000)
+    language: Literal["en", "te", "mixed"] = "en"
+    approval_status: Literal["pending_review", "approved", "rejected"] = "approved"
+
+
+@router.get("/patients/{patient_id}/companion-answers")
+def list_companion_answers(
+    patient_id: str,
+    _access: dict = Depends(require_patient_access),
+):
+    sb = get_supabase_admin()
+    res = (
+        sb.table("memory_companion_answers")
+        .select("*")
+        .eq("patient_id", patient_id)
+        .order("updated_at", desc=True)
+        .limit(100)
+        .execute()
+    )
+    return res.data or []
+
+
+@router.post("/patients/{patient_id}/memories/{memory_id}/companion-answers", status_code=status.HTTP_201_CREATED)
+def upsert_companion_answer(
+    patient_id: str,
+    memory_id: str,
+    payload: CompanionAnswerUpsert,
+    access: dict = Depends(require_patient_access),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    sb = get_supabase_admin()
+    # Only owner can directly set approved status
+    effective_status = payload.approval_status if access.get("role") == "owner" else "pending_review"
+    row = {
+        "memory_id": memory_id,
+        "patient_id": patient_id,
+        "question_id": payload.question_id.strip(),
+        "question_text": payload.question_text.strip(),
+        "question_aliases": [a.strip() for a in payload.question_aliases if a.strip()],
+        "answer_text": payload.answer_text.strip(),
+        "language": payload.language,
+        "approval_status": effective_status,
+        "created_by": current_user.id,
+    }
+    res = (
+        sb.table("memory_companion_answers")
+        .upsert(row, on_conflict="memory_id,question_id,language")
+        .execute()
+    )
+    return res.data[0] if res.data else row
+
+
+@router.delete("/patients/{patient_id}/companion-answers/{answer_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_companion_answer(
+    patient_id: str,
+    answer_id: str,
+    _access: dict = Depends(require_patient_access),
+):
+    sb = get_supabase_admin()
+    sb.table("memory_companion_answers").delete().eq("id", answer_id).eq("patient_id", patient_id).execute()

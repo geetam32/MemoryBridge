@@ -62,7 +62,7 @@ export function LoginPage() {
         display: 'grid',
         placeItems: 'center',
         padding: 'var(--space-6)',
-        background: 'linear-gradient(135deg, #f4f0ff 0%, #ddf4f8 100%)',
+        background: 'linear-gradient(135deg, #FFF9EF 0%, #F3E5CC 100%)',
       }}
     >
       <div style={{ width: '100%', maxWidth: '440px', display: 'grid', gap: 'var(--space-4)' }}>

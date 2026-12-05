@@ -29,8 +29,7 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(30, 41, 59, 0.45)',
-        backdropFilter: 'blur(4px)',
+        background: 'rgba(56, 44, 32, 0.5)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -44,8 +43,11 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
           background: 'var(--color-white)',
           borderRadius: 'var(--radius-xl)',
           boxShadow: 'var(--shadow-lg)',
+          border: '1px solid var(--color-border)',
           width: '100%',
-          maxWidth: '520px',
+          maxWidth: '580px',
+          maxHeight: '90dvh',
+          overflowY: 'auto',
           padding: 'var(--space-6)',
         }}
         onClick={(e) => e.stopPropagation()}

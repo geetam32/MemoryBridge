@@ -1,0 +1,18 @@
+Feature,Role,Status,Source Files,Notes
+Golden Memories Design System,Caregiver & Patient,Completed and verified,"frontend/src/styles/tokens.css; frontend/src/styles/caregiver.css; frontend/src/styles/patient.css",All core & supporting tokens applied
+Responsive Caregiver Shell & Mobile Drawer/Bottom Nav,Caregiver,Completed and verified,"frontend/src/components/layout/CaregiverLayout.tsx; frontend/src/components/caregiver/*",Replaces fixed 260px sidebar
+Caregiver Overview Dashboard,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/dashboard/DashboardPage.tsx",Includes clickable notification links & help alerts banner
+Patient Profiles & Panel Customizer + Live Preview,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/patient-profile/PatientProfilePage.tsx",Desktop/Tablet/Mobile safe preview
+Caregiver Collaboration & Access Control UI,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/patient-profile/PatientProfilePage.tsx; backend/app/api/v1/patients.py",Lists/grants/revokes caregiver_patient_access
+Family Recognition Album Management,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/family/FamilyManagementPage.tsx; backend/app/api/v1/family.py",Full CRUD for family_members
+Personal Memory Library (Grid/List + Collection Filter + Story-Only),Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/memory-library/MemoryLibraryPage.tsx; backend/app/api/v1/memories.py",Fixes collection filtering & story-only creation
+Memory Review Workspace (Multi-Media Gallery + Story/Date Edit),Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/memory-review/MemoryReviewPage.tsx",Renders all media; owner-only approval
+Life Timeline,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/timeline/LifeTimelinePage.tsx",Groups strictly by caregiver event_date
+Unified Approval Center,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/approvals/ApprovalCenterPage.tsx",Aggregates memories & ready films
+AI Film Studio (Multi-Stage + Cancel/Delete + Visual Picker),Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/memory-videos/MemoryVideosPage.tsx; backend/app/api/v1/videos.py",Fixes 5-photo limit & collection_items table bug
+AI Companion Manager & Cloud Speech Consent Enforcement,Caregiver,Completed and verified,"frontend/src/features/caregiver/companion/CompanionManagementPage.tsx; backend/app/api/v1/conversation.py",Enforces consent in /conversation/turn (tested)
+Guided Session Builder & Observations,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/sessions/SessionsPage.tsx",Supports collection scope & session end
+Help & Alerts Inbox (Assistance Requests),Caregiver,Completed and verified,"frontend/src/features/caregiver/alerts/HelpAlertsPage.tsx; backend/app/api/v1/family.py",Acknowledge & Resolve patient help requests
+Activity Insights & Recommendations,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/insights/InsightsPage.tsx",Renders categories_used & observations
+Settings & Privacy,Caregiver,Implemented but not live-tested,"frontend/src/features/caregiver/settings/SettingsPage.tsx",Profile, language, consent links & sign-out
+Patient Panel (Home, Memories, Video Player, Family, Journey, VoiceOrb, Comfort),Patient,Completed and verified,"frontend/src/features/patient/*; frontend/src/components/patient/*",4/4 Vitest component tests passing

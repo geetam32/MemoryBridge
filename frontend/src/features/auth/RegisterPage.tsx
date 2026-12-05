@@ -65,7 +65,7 @@ export function RegisterPage() {
         display: 'grid',
         placeItems: 'center',
         padding: 'var(--space-6)',
-        background: 'linear-gradient(135deg, #fce9d9 0%, #e9e0ff 100%)',
+        background: 'linear-gradient(135deg, #FFF9EF 0%, #EAD2A8 100%)',
       }}
     >
       <div style={{ width: '100%', maxWidth: '460px', display: 'grid', gap: 'var(--space-4)' }}>

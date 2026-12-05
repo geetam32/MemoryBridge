@@ -391,3 +391,68 @@ def create_observation(
         }
     ).execute()
     return res.data[0]
+
+
+@router.get("/sessions/{session_id}/memory-explorer")
+def get_patient_memory_explorer(
+    session_id: str,
+    token: str | None = Query(default=None),
+    x_session_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+):
+    """Patient-friendly, verified-only memory explorer powered by the Knowledge Graph."""
+    session_row = authorize_session_access(
+        session_id=session_id,
+        token=token or x_session_token,
+        authorization=authorization,
+    )
+    patient_id = session_row["patient_id"]
+    from app.repositories.memory_graph_repository import MemoryGraphRepository
+
+    repo = MemoryGraphRepository()
+    nodes = repo.list_nodes(patient_id, verification_status="verified", limit=400)
+    edges = repo.list_edges(patient_id, verification_status="verified", limit=800)
+    node_by_id = {n["id"]: n for n in nodes}
+
+    def _compact(n: dict) -> dict:
+        return {
+            "id": n["id"],
+            "entity_type": n["entity_type"],
+            "name": n["name"],
+            "description": n.get("description", ""),
+            "media_reference_id": n.get("media_reference_id"),
+        }
+
+    family = [_compact(n) for n in nodes if n["entity_type"] == "person"][:20]
+    places = [_compact(n) for n in nodes if n["entity_type"] == "place"][:20]
+    life_story = [_compact(n) for n in nodes if n["entity_type"] in ("life_period", "event")][:20]
+    favorites = [_compact(n) for n in nodes if n["entity_type"] in ("hobby", "music", "food", "pet")][:20]
+
+    connections_by_memory: dict[str, list[dict]] = {}
+    for n in nodes:
+        if n["entity_type"] == "memory" and n.get("media_reference_id"):
+            mem_id = str(n["media_reference_id"])
+            related: list[dict] = []
+            for e in edges:
+                other_id = None
+                if e["source_node_id"] == n["id"]:
+                    other_id = e["target_node_id"]
+                elif e["target_node_id"] == n["id"]:
+                    other_id = e["source_node_id"]
+                if other_id and other_id in node_by_id:
+                    on = node_by_id[other_id]
+                    if on["entity_type"] not in ("patient", "photograph", "video", "audio"):
+                        related.append(_compact(on))
+                if len(related) >= 4:
+                    break
+            if related:
+                connections_by_memory[mem_id] = related
+
+    return {
+        "patient_id": patient_id,
+        "family": family,
+        "places": places,
+        "life_story": life_story,
+        "favorites": favorites,
+        "connections_by_memory": connections_by_memory,
+    }

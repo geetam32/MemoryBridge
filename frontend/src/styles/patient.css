@@ -1,0 +1,329 @@
+/* Memora AI — Warm Minimalism Patient Panel Design System */
+
+.memora-patient-shell {
+  --memora-bg: #FFF9EF;
+  --memora-primary: #855221;
+  --memora-primary-hover: #6D4219;
+  --memora-secondary: #F3E5CC;
+  --memora-warm-accent: #EAD2A8;
+  --memora-surface: #FFFFFF;
+  --memora-text-primary: #382C20;
+  --memora-text-secondary: #635344;
+  --memora-border: #DFCFB4;
+  --memora-danger: #963E37;
+  --memora-danger-surface: #F8E9E5;
+
+  --memora-font: 'Noto Sans', 'Noto Sans Telugu', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --memora-scale: 1;
+  --memora-card-radius: 22px;
+  --memora-btn-radius: 14px;
+  --memora-shadow-soft: 0 4px 18px rgba(36, 51, 43, 0.06);
+
+  font-family: var(--memora-font);
+  background-color: var(--memora-bg);
+  color: var(--memora-text-primary);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+.memora-patient-shell.memora-scale-large {
+  --memora-scale: 1.12;
+}
+
+.memora-patient-shell.memora-scale-extra-large {
+  --memora-scale: 1.24;
+}
+
+.memora-patient-shell.memora-high-contrast {
+  --memora-bg: #FFFFFF;
+  --memora-surface: #FFFFFF;
+  --memora-primary: #5E3713;
+  --memora-primary-hover: #42260C;
+  --memora-secondary: #F3E5CC;
+  --memora-warm-accent: #EAD2A8;
+  --memora-text-primary: #1F160E;
+  --memora-text-secondary: #382C20;
+  --memora-border: #855221;
+  --memora-danger: #7A231D;
+  --memora-danger-surface: #FCE5E3;
+}
+
+.memora-patient-shell.memora-reduced-motion *,
+.memora-patient-shell.memora-reduced-motion *::before,
+.memora-patient-shell.memora-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+.memora-patient-shell :focus-visible {
+  outline: 3px solid var(--memora-primary);
+  outline-offset: 3px;
+}
+
+.memora-header {
+  background: var(--memora-surface);
+  border-bottom: 1.5px solid var(--memora-border);
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 24px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.memora-header-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.memora-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 28px 24px calc(112px + env(safe-area-inset-bottom, 0px));
+}
+
+.memora-h1 {
+  font-size: calc(clamp(1.75rem, 3.2vw, 2.65rem) * var(--memora-scale));
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--memora-text-primary);
+  margin: 0;
+}
+
+.memora-h2 {
+  font-size: calc(clamp(1.45rem, 2.4vw, 1.95rem) * var(--memora-scale));
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--memora-text-primary);
+  margin: 0;
+}
+
+.memora-body {
+  font-size: calc(clamp(1.18rem, 1.8vw, 1.38rem) * var(--memora-scale));
+  line-height: 1.65;
+  color: var(--memora-text-primary);
+}
+
+.memora-secondary-text {
+  font-size: calc(clamp(1rem, 1.4vw, 1.125rem) * var(--memora-scale));
+  line-height: 1.55;
+  color: var(--memora-text-secondary);
+}
+
+.memora-card {
+  background: var(--memora-surface);
+  border: 1.5px solid var(--memora-border);
+  border-radius: var(--memora-card-radius);
+  box-shadow: var(--memora-shadow-soft);
+  padding: 28px;
+}
+
+.memora-card-secondary {
+  background: var(--memora-secondary);
+  border-color: var(--memora-border);
+}
+
+.memora-card-warm {
+  background: var(--memora-warm-accent);
+  border-color: var(--memora-border);
+}
+
+.memora-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 14px 24px;
+  border-radius: var(--memora-btn-radius);
+  font-size: calc(clamp(1.1rem, 1.5vw, 1.3rem) * var(--memora-scale));
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  text-decoration: none;
+  transition: background-color 160ms ease, transform 120ms ease, border-color 160ms ease;
+}
+
+.memora-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.memora-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.memora-btn-primary {
+  background: var(--memora-primary);
+  color: #FFFFFF;
+}
+
+.memora-btn-primary:hover:not(:disabled) {
+  background: var(--memora-primary-hover);
+}
+
+.memora-btn-secondary {
+  background: var(--memora-secondary);
+  color: var(--memora-text-primary);
+  border-color: var(--memora-border);
+}
+
+.memora-btn-secondary:hover:not(:disabled) {
+  background: #EAD2A8;
+}
+
+.memora-btn-warm {
+  background: var(--memora-warm-accent);
+  color: var(--memora-text-primary);
+  border-color: var(--memora-border);
+}
+
+.memora-btn-warm:hover:not(:disabled) {
+  background: #DFC394;
+}
+
+.memora-btn-surface {
+  background: var(--memora-surface);
+  color: var(--memora-text-primary);
+  border-color: var(--memora-border);
+}
+
+.memora-btn-surface:hover:not(:disabled) {
+  background: var(--memora-warm-accent);
+}
+
+.memora-btn-danger {
+  background: var(--memora-danger-surface);
+  color: var(--memora-danger);
+  border-color: #E3B5B0;
+}
+
+.memora-btn-danger:hover:not(:disabled) {
+  background: #F3DBD6;
+}
+
+.memora-btn-compact {
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: calc(1rem * var(--memora-scale));
+}
+
+.memora-safety-bar {
+  background: var(--memora-surface);
+  border-top: 1.5px solid var(--memora-border);
+  padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px));
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+}
+
+.memora-safety-bar-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.memora-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.memora-memory-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+/* Voice Orb gentle animations */
+@keyframes memoraOrbBreathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes memoraOrbPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(133, 82, 33, 0.25);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 18px rgba(133, 82, 33, 0);
+  }
+}
+
+.memora-orb-idle {
+  animation: memoraOrbBreathe 4s ease-in-out infinite;
+}
+
+.memora-orb-listening {
+  animation: memoraOrbPulse 1.8s ease-in-out infinite;
+}
+
+.memora-orb-speaking {
+  animation: memoraOrbBreathe 1.4s ease-in-out infinite;
+}
+
+@media (max-width: 1023px) {
+  .memora-memory-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 639px) {
+  .memora-header {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  }
+
+  .memora-main {
+    padding: 18px 14px calc(130px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .memora-card {
+    padding: 18px;
+    border-radius: 20px;
+  }
+
+  .memora-grid-2 {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .memora-safety-bar {
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .memora-hide-mobile {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memora-orb-idle,
+  .memora-orb-listening,
+  .memora-orb-speaking {
+    animation: none !important;
+  }
+}

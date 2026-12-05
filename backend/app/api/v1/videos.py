@@ -175,7 +175,7 @@ def create_video_job(
             query = query.in_("id", payload.memory_ids)
         elif payload.collection_id:
             items_res = (
-                sb.table("memory_collection_items")
+                sb.table("collection_items")
                 .select("memory_id")
                 .eq("collection_id", payload.collection_id)
                 .order("sort_order")
@@ -543,3 +543,55 @@ def retry_video_job(
     )
     background_tasks.add_task(process_video_job, job_id, None, "api-retry")
     return _attach_signed_video_url(sb, upd.data[0])
+
+
+@router.post("/videos/{job_id}/cancel")
+def cancel_video_job(
+    job_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    patient_repo: PatientRepository = Depends(get_patient_repository),
+):
+    """Cancel a queued or planning video job before rendering starts."""
+    sb = get_supabase_admin()
+    res = sb.table("video_jobs").select("*").eq("id", job_id).limit(1).execute()
+    if not res.data:
+        raise AppError(404, "VIDEO_JOB_NOT_FOUND", "Video job not found.")
+    job = res.data[0]
+    if not patient_repo.get_active_access(current_user.id, job["patient_id"]):
+        raise AppError(404, "VIDEO_JOB_NOT_FOUND", "Video job not found.")
+    if job.get("status") not in {"queued", "planning"}:
+        raise AppError(
+            409,
+            "VIDEO_CANNOT_CANCEL",
+            "Only queued or planning jobs can be cancelled safely.",
+        )
+    upd = (
+        sb.table("video_jobs")
+        .update({"status": "failed", "error_code": "CANCELLED", "error_message": "Cancelled by caregiver."})
+        .eq("id", job_id)
+        .execute()
+    )
+    return _attach_signed_video_url(sb, upd.data[0])
+
+
+@router.delete("/videos/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_video_job(
+    job_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    patient_repo: PatientRepository = Depends(get_patient_repository),
+):
+    """Owner-only deletion of a failed or rejected video job and its generated file."""
+    sb = get_supabase_admin()
+    res = sb.table("video_jobs").select("*").eq("id", job_id).limit(1).execute()
+    if not res.data:
+        raise AppError(404, "VIDEO_JOB_NOT_FOUND", "Video job not found.")
+    job = res.data[0]
+    access = patient_repo.get_active_access(current_user.id, job["patient_id"])
+    if not access or access.get("role") != "owner":
+        raise AppError(403, "FORBIDDEN_PATIENT", "Only the patient owner can delete video jobs.")
+    if job.get("output_bucket") and job.get("output_path"):
+        try:
+            sb.storage.from_(job["output_bucket"]).remove([job["output_path"]])
+        except Exception:
+            pass
+    sb.table("video_jobs").delete().eq("id", job_id).execute()

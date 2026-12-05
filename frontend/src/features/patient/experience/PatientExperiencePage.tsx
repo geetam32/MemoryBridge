@@ -1,22 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Images, MessageCircleHeart } from 'lucide-react';
+import { Compass, Images, MessageCircleHeart, Users } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AsyncErrorBlock, AsyncLoadingBlock } from '../../../components/ui/AsyncStateBar';
-import { Button } from '../../../components/ui/Button';
-import { Card } from '../../../components/ui/Card';
+import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
+import { ActivityCard } from '../../../components/patient/home/ActivityCard';
+import { PatientGreeting } from '../../../components/patient/home/PatientGreeting';
+import { usePatientContext } from '../../../components/patient/PatientContext';
+import { PatientErrorState, PatientLoadingState } from '../../../components/patient/shared/PatientStates';
 import { apiRequest } from '../../../lib/api/client';
+import type { AccessibilityPreferences, PatientLanguage } from '../../../types';
 
 interface SessionDetailResponse {
   session: {
     id: string;
     title: string;
-    language: 'en' | 'te' | 'mixed';
+    language: PatientLanguage;
     status: 'active' | 'paused' | 'completed';
   };
   patient: {
     id: string;
     display_name: string;
-    preferred_language: 'en' | 'te' | 'mixed';
+    preferred_language: PatientLanguage;
+    accessibility_preferences?: AccessibilityPreferences;
   } | null;
 }
 
@@ -27,93 +32,159 @@ export function PatientExperiencePage() {
   const token = searchParams.get('token') || '';
   const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
 
+  const { t, setLanguage, setPreferences, preferences } = usePatientContext();
+  const initializedRef = useRef<string | null>(null);
+
   const sessionQuery = useQuery({
     queryKey: ['patient-session', sessionId, token],
     queryFn: () => apiRequest<SessionDetailResponse>(`/api/v1/sessions/${sessionId}${tokenQs}`),
     enabled: Boolean(sessionId),
   });
 
+  useEffect(() => {
+    const data = sessionQuery.data;
+    if (!data || initializedRef.current === data.session.id) return;
+    initializedRef.current = data.session.id;
+    const prefLang = data.patient?.preferred_language || data.session.language || 'en';
+    setLanguage(prefLang);
+    if (data.patient?.accessibility_preferences) {
+      setPreferences(data.patient.accessibility_preferences);
+    }
+  }, [sessionQuery.data, setLanguage, setPreferences]);
+
   if (sessionQuery.isLoading) {
-    return <AsyncLoadingBlock label="Opening your guided reminiscence space..." />;
+    return <PatientLoadingState message={t.openingSpace} />;
   }
 
   if (sessionQuery.error || !sessionQuery.data) {
     return (
-      <Card>
-        <AsyncErrorBlock
-          message={
-            (sessionQuery.error as Error)?.message ||
-            'This reminiscence session requires an authorised caregiver link or login.'
-          }
+      <div style={{ display: 'grid', gap: '16px', maxWidth: '640px', margin: '0 auto' }}>
+        <PatientErrorState
+          title={t.connectionErrorTitle}
+          description={t.sessionAuthError}
           onRetry={() => sessionQuery.refetch()}
         />
-        <div style={{ marginTop: '16px' }}>
-          <Link to="/login">
-            <Button variant="soft" size="lg">Caregiver Sign In</Button>
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <Link to="/login" style={{ textDecoration: 'none' }}>
+            <AccessibleButton variant="secondary">{t.caregiverSignIn}</AccessibleButton>
           </Link>
         </div>
-      </Card>
+      </div>
     );
   }
 
-  const { session, patient } = sessionQuery.data;
+  const { patient } = sessionQuery.data;
+  const mode = preferences.interface_mode || 'independent';
+  const showFamily = mode === 'independent' && preferences.enable_family_album !== false;
+  const showJourney = mode === 'independent' && preferences.enable_guided_journey !== false;
 
-  const handleComplete = async () => {
-    await apiRequest(`/api/v1/sessions/${sessionId}${tokenQs}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'completed' }),
-    });
-    navigate('/');
+  const go = (subpath: string) => {
+    navigate(`/experience/${sessionId}${subpath}${tokenQs}`);
   };
 
+  if (mode === 'assisted') {
+    const assisted = preferences.assisted_activity || 'memories';
+    const cardConfig = {
+      memories: {
+        title: t.myMemoriesTitle,
+        description: t.myMemoriesDesc,
+        cta: t.openMemories,
+        icon: <Images size={40} />,
+        action: () => go('/memory'),
+      },
+      talk: {
+        title: t.letsTalkTitle,
+        description: t.letsTalkDesc,
+        cta: t.startTalking,
+        icon: <MessageCircleHeart size={40} />,
+        action: () => go('/talk'),
+      },
+      family: {
+        title: t.myFamilyTitle,
+        description: t.myFamilyDesc,
+        cta: t.openFamily,
+        icon: <Users size={40} />,
+        action: () => go('/family'),
+      },
+      journey: {
+        title: t.guidedJourneyTitle,
+        description: t.guidedJourneyDesc,
+        cta: t.startJourney,
+        icon: <Compass size={40} />,
+        action: () => go('/journey'),
+      },
+    }[assisted];
+
+    return (
+      <div style={{ display: 'grid', gap: '28px', maxWidth: '620px', margin: '0 auto' }}>
+        <PatientGreeting
+          patientName={patient?.display_name}
+          orientationMessage={preferences.orientation_message}
+        />
+        <ActivityCard
+          title={cardConfig.title}
+          description={cardConfig.description}
+          ctaLabel={cardConfig.cta}
+          icon={cardConfig.icon}
+          tone="secondary"
+          onActivate={cardConfig.action}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-      <div style={{ textAlign: 'center' }}>
-        <h1 style={{ fontSize: '2.1rem', margin: 0 }}>
-          Welcome{patient ? `, ${patient.display_name}` : ''}
-        </h1>
-        <p style={{ fontSize: '1.2rem', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
-          {session.title} — Take your time and choose what you would like to do.
-        </p>
+    <div style={{ display: 'grid', gap: '28px' }}>
+      <PatientGreeting
+        patientName={patient?.display_name}
+        orientationMessage={preferences.orientation_message}
+      />
+
+      <div className="memora-grid-2">
+        <ActivityCard
+          title={t.myMemoriesTitle}
+          description={t.myMemoriesDesc}
+          ctaLabel={t.openMemories}
+          icon={<Images size={38} />}
+          tone="secondary"
+          onActivate={() => go('/memory')}
+        />
+
+        <ActivityCard
+          title={t.letsTalkTitle}
+          description={t.letsTalkDesc}
+          ctaLabel={t.startTalking}
+          icon={<MessageCircleHeart size={38} />}
+          tone="warm"
+          onActivate={() => go('/talk')}
+        />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--space-5)' }}>
-        <Card tint="pastel-cyan">
-          <div style={{ display: 'grid', gap: '16px', textAlign: 'center', padding: 'var(--space-4)' }}>
-            <Images size={44} style={{ margin: '0 auto', color: 'var(--color-accent)' }} aria-hidden="true" />
-            <h2 style={{ margin: 0, fontSize: '1.5rem' }}>View Memories</h2>
-            <p style={{ margin: 0, fontSize: '1.05rem', color: 'var(--color-text-secondary)' }}>
-              Look at family photos, listen to recordings, and watch approved memory videos.
-            </p>
-            <Link to={`/experience/${sessionId}/memory${tokenQs}`}>
-              <Button variant="primary" size="xl" style={{ width: '100%' }}>
-                Open Memories
-              </Button>
-            </Link>
-          </div>
-        </Card>
+      {(showFamily || showJourney) && (
+        <div className="memora-grid-2">
+          {showFamily && (
+            <ActivityCard
+              title={t.myFamilyTitle}
+              description={t.myFamilyDesc}
+              ctaLabel={t.openFamily}
+              icon={<Users size={36} />}
+              tone="surface"
+              onActivate={() => go('/family')}
+            />
+          )}
 
-        <Card tint="lavender">
-          <div style={{ display: 'grid', gap: '16px', textAlign: 'center', padding: 'var(--space-4)' }}>
-            <MessageCircleHeart size={44} style={{ margin: '0 auto', color: 'var(--color-accent)' }} aria-hidden="true" />
-            <h2 style={{ margin: 0, fontSize: '1.5rem' }}>Talk Together</h2>
-            <p style={{ margin: 0, fontSize: '1.05rem', color: 'var(--color-text-secondary)' }}>
-              Share thoughts or ask about your memories in English, Telugu, or Tenglish.
-            </p>
-            <Link to={`/experience/${sessionId}/talk${tokenQs}`}>
-              <Button variant="primary" size="xl" style={{ width: '100%' }}>
-                Start Conversation
-              </Button>
-            </Link>
-          </div>
-        </Card>
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <Button variant="soft" size="lg" onClick={handleComplete}>
-          <CheckCircle2 size={20} aria-hidden="true" /> Finish Session
-        </Button>
-      </div>
+          {showJourney && (
+            <ActivityCard
+              title={t.guidedJourneyTitle}
+              description={t.guidedJourneyDesc}
+              ctaLabel={t.startJourney}
+              icon={<Compass size={36} />}
+              tone="surface"
+              onActivate={() => go('/journey')}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,40 +1,30 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../../features/auth/AuthProvider';
 import { RequireCaregiver } from '../../features/auth/RequireCaregiver';
 
-function createTestRouter(initialPath: string) {
-  return createMemoryRouter(
-    [
-      { path: '/', element: <div>Landing Page</div> },
-      { path: '/login', element: <div>Login Page</div> },
-      { path: '/register', element: <div>Register Page</div> },
-      {
-        path: '/caregiver',
-        element: (
+function TestAppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<div>Landing Page</div>} />
+      <Route path="/login" element={<div>Login Page</div>} />
+      <Route path="/register" element={<div>Register Page</div>} />
+      <Route
+        path="/caregiver/dashboard"
+        element={
           <RequireCaregiver>
             <div>Caregiver Layout Shell</div>
           </RequireCaregiver>
-        ),
-        children: [
-          { path: 'dashboard', element: <div>Caregiver Dashboard Content</div> },
-        ],
-      },
-      {
-        path: '/experience/:sessionId',
-        element: <div>Patient Layout Shell</div>,
-        children: [
-          { index: true, element: <div>Patient Experience Content</div> },
-        ],
-      },
-    ],
-    { initialEntries: [initialPath] },
+        }
+      />
+      <Route path="/experience/:sessionId" element={<div>Patient Layout Shell</div>} />
+    </Routes>
   );
 }
 
-function renderWithAuth(router: ReturnType<typeof createTestRouter>, authOverrides: Partial<AuthContextValue>) {
+function renderWithAuth(initialPath: string, authOverrides: Partial<AuthContextValue>) {
   const value: AuthContextValue = {
     session: null,
     user: null,
@@ -49,23 +39,23 @@ function renderWithAuth(router: ReturnType<typeof createTestRouter>, authOverrid
 
   return render(
     <AuthContext.Provider value={value}>
-      <RouterProvider router={router} />
+      <MemoryRouter initialEntries={[initialPath]}>
+        <TestAppRoutes />
+      </MemoryRouter>
     </AuthContext.Provider>,
   );
 }
 
 describe('Route Protection & Accessibility', () => {
   it('redirects unauthenticated user accessing /caregiver/dashboard to /login', () => {
-    const router = createTestRouter('/caregiver/dashboard');
-    renderWithAuth(router, { user: null, loading: false });
+    renderWithAuth('/caregiver/dashboard', { user: null, loading: false });
 
     expect(screen.getByText('Login Page')).toBeInTheDocument();
-    expect(screen.queryByText('Caregiver Dashboard Content')).not.toBeInTheDocument();
+    expect(screen.queryByText('Caregiver Layout Shell')).not.toBeInTheDocument();
   });
 
   it('allows authenticated caregiver accessing /caregiver/dashboard', () => {
-    const router = createTestRouter('/caregiver/dashboard');
-    renderWithAuth(router, {
+    renderWithAuth('/caregiver/dashboard', {
       user: { id: 'caregiver-1' } as AuthContextValue['user'],
       loading: false,
     });
@@ -75,16 +65,14 @@ describe('Route Protection & Accessibility', () => {
   });
 
   it('allows unauthenticated access to public patient experience at /experience/demo', () => {
-    const router = createTestRouter('/experience/demo');
-    renderWithAuth(router, { user: null, loading: false });
+    renderWithAuth('/experience/demo', { user: null, loading: false });
 
     expect(screen.queryByText('Login Page')).not.toBeInTheDocument();
     expect(screen.getByText('Patient Layout Shell')).toBeInTheDocument();
   });
 
   it('allows unauthenticated access to public landing page at /', () => {
-    const router = createTestRouter('/');
-    renderWithAuth(router, { user: null, loading: false });
+    renderWithAuth('/', { user: null, loading: false });
 
     expect(screen.getByText('Landing Page')).toBeInTheDocument();
     expect(screen.queryByText('Login Page')).not.toBeInTheDocument();

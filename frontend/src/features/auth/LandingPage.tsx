@@ -11,7 +11,7 @@ export function LandingPage() {
   const { t } = useAppContext();
 
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(180deg, #ffffff 0%, #f5f3ff 45%, #eefafc 100%)' }}>
+    <div style={{ minHeight: '100vh', background: 'linear-gradient(180deg, #FFF9EF 0%, #F3E5CC 100%)' }}>
       <header className="container" style={{ paddingTop: 'var(--space-6)', paddingBottom: 'var(--space-4)' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, fontSize: '1.25rem' }}>

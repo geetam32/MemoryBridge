@@ -1,0 +1,319 @@
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Phone, UserRound, Users, Volume2, Pause } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
+import { usePatientContext } from '../../../components/patient/PatientContext';
+import {
+  PatientEmptyState,
+  PatientErrorState,
+  PatientLoadingState,
+} from '../../../components/patient/shared/PatientStates';
+import { apiRequest } from '../../../lib/api/client';
+import type { FamilyMember } from '../../../types';
+
+interface SessionFamilyResponse {
+  members: FamilyMember[];
+}
+
+export function FamilyAlbumPage() {
+  const { sessionId } = useParams<{ sessionId: string }>();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get('token') || '';
+  const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
+  const navigate = useNavigate();
+
+  const { t, language, preferences, registerCleanup } = usePatientContext();
+  const [selected, setSelected] = useState<FamilyMember | null>(null);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+    setSpeakingId(null);
+  };
+
+  useEffect(() => {
+    return registerCleanup('family-audio', stopAudio);
+  }, [registerCleanup]);
+
+  const query = useQuery({
+    queryKey: ['patient-family', sessionId, token],
+    queryFn: () => apiRequest<SessionFamilyResponse>(`/api/v1/sessions/${sessionId}/family${tokenQs}`),
+    enabled: Boolean(sessionId),
+  });
+
+  const playIntroduction = async (member: FamilyMember) => {
+    if (speakingId === member.id) {
+      stopAudio();
+      return;
+    }
+    stopAudio();
+    const rate = preferences.speech_speed === 'slow' ? 0.85 : 1;
+
+    if (member.voice_url) {
+      const audio = new Audio(member.voice_url);
+      audio.playbackRate = rate;
+      audioRef.current = audio;
+      audio.onplay = () => setSpeakingId(member.id);
+      audio.onpause = () => setSpeakingId(null);
+      audio.onended = () => setSpeakingId(null);
+      audio.play().catch(() => setSpeakingId(null));
+      return;
+    }
+
+    const introText = [
+      `${member.preferred_name}, ${member.relationship}.`,
+      member.introduction,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    if (!introText.trim() || !sessionId) return;
+
+    try {
+      const res = await apiRequest<{ audio_base64: string; audio_mime_type: string }>(
+        `/api/v1/conversation/tts?session_id=${encodeURIComponent(sessionId)}${token ? `&token=${encodeURIComponent(token)}` : ''}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ text: introText.slice(0, 600), language }),
+        },
+      );
+      const audio = new Audio(`data:${res.audio_mime_type};base64,${res.audio_base64}`);
+      audio.playbackRate = rate;
+      audioRef.current = audio;
+      audio.onplay = () => setSpeakingId(member.id);
+      audio.onpause = () => setSpeakingId(null);
+      audio.onended = () => setSpeakingId(null);
+      await audio.play();
+      return;
+    } catch {
+      // Fall back to browser speech synthesis
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const utter = new SpeechSynthesisUtterance(introText);
+      utter.lang = language === 'te' ? 'te-IN' : 'en-IN';
+      utter.rate = rate;
+      utter.onstart = () => setSpeakingId(member.id);
+      utter.onend = () => setSpeakingId(null);
+      utter.onerror = () => setSpeakingId(null);
+      window.speechSynthesis.speak(utter);
+    }
+  };
+
+  if (query.isLoading) {
+    return <PatientLoadingState message={t.loadingMemories} />;
+  }
+
+  if (query.error) {
+    return (
+      <PatientErrorState
+        title={t.connectionErrorTitle}
+        description={t.connectionErrorDesc}
+        onRetry={() => query.refetch()}
+      />
+    );
+  }
+
+  const members = query.data?.members ?? [];
+
+  if (members.length === 0) {
+    return (
+      <PatientEmptyState
+        title={t.noFamilyTitle}
+        description={t.noFamilyDesc}
+        icon={<Users size={44} />}
+      />
+    );
+  }
+
+  if (selected) {
+    const isPlaying = speakingId === selected.id;
+    return (
+      <div style={{ display: 'grid', gap: '24px', maxWidth: '860px', margin: '0 auto' }}>
+        <div>
+          <AccessibleButton
+            variant="secondary"
+            compact
+            onClick={() => {
+              stopAudio();
+              setSelected(null);
+            }}
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+            {t.backToFamily}
+          </AccessibleButton>
+        </div>
+
+        <article className="memora-card">
+          <div className="memora-memory-split">
+            <div>
+              {selected.photo_url ? (
+                <img
+                  src={selected.photo_url}
+                  alt={`${selected.preferred_name}, ${selected.relationship}`}
+                  style={{
+                    width: '100%',
+                    maxHeight: '420px',
+                    objectFit: 'contain',
+                    borderRadius: '18px',
+                    background: 'var(--memora-warm-accent)',
+                  }}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: '100%',
+                    minHeight: '280px',
+                    borderRadius: '18px',
+                    background: 'var(--memora-secondary)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: 'var(--memora-primary)',
+                  }}
+                >
+                  <UserRound size={72} aria-hidden="true" />
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gap: '16px' }}>
+              <div>
+                <h1 className="memora-h1">{selected.preferred_name}</h1>
+                <p className="memora-body" style={{ margin: '6px 0 0', color: 'var(--memora-primary)', fontWeight: 600 }}>
+                  {selected.relationship}
+                </p>
+              </div>
+
+              {selected.introduction && (
+                <p className="memora-body" style={{ margin: 0 }}>
+                  {selected.introduction}
+                </p>
+              )}
+
+              <AccessibleButton variant="primary" fullWidth onClick={() => playIntroduction(selected)}>
+                {isPlaying ? <Pause size={22} aria-hidden="true" /> : <Volume2 size={22} aria-hidden="true" />}
+                {isPlaying ? t.pauseNarration : t.listenIntroduction}
+              </AccessibleButton>
+
+              {selected.contact_phone && (
+                <a
+                  href={`tel:${selected.contact_phone}`}
+                  className="memora-btn memora-btn-secondary"
+                  style={{ width: '100%', textDecoration: 'none' }}
+                >
+                  <Phone size={20} aria-hidden="true" />
+                  {selected.contact_label || `${t.helpCallLabel} ${selected.preferred_name}`}
+                </a>
+              )}
+
+              {selected.related_memories && selected.related_memories.length > 0 && (
+                <div style={{ display: 'grid', gap: '10px', marginTop: '8px' }}>
+                  <h2 className="memora-h2" style={{ fontSize: '1.25rem' }}>
+                    {t.sharedMemories}
+                  </h2>
+                  {selected.related_memories.map((m) => (
+                    <AccessibleButton
+                      key={m.id}
+                      variant="warm"
+                      compact
+                      fullWidth
+                      onClick={() => navigate(`/experience/${sessionId}/memory${tokenQs}`)}
+                    >
+                      {m.title}
+                    </AccessibleButton>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </article>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: '24px' }}>
+      <div style={{ textAlign: 'center', display: 'grid', gap: '8px' }}>
+        <h1 className="memora-h1">{t.familyAlbumTitle}</h1>
+        <p className="memora-body" style={{ margin: 0, color: 'var(--memora-text-secondary)' }}>
+          {t.familyAlbumSubtitle}
+        </p>
+      </div>
+
+      <div className="memora-grid-2">
+        {members.map((member) => {
+          const isPlaying = speakingId === member.id;
+          return (
+            <div key={member.id} className="memora-card" style={{ display: 'grid', gap: '16px' }}>
+              <button
+                type="button"
+                onClick={() => setSelected(member)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  display: 'grid',
+                  gap: '12px',
+                }}
+              >
+                {member.photo_url ? (
+                  <img
+                    src={member.photo_url}
+                    alt={`${member.preferred_name}, ${member.relationship}`}
+                    style={{
+                      width: '100%',
+                      height: '240px',
+                      objectFit: 'cover',
+                      borderRadius: '16px',
+                      background: 'var(--memora-warm-accent)',
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '200px',
+                      borderRadius: '16px',
+                      background: 'var(--memora-secondary)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      color: 'var(--memora-primary)',
+                    }}
+                  >
+                    <UserRound size={56} aria-hidden="true" />
+                  </div>
+                )}
+
+                <div>
+                  <h2 className="memora-h2">{member.preferred_name}</h2>
+                  <p className="memora-body" style={{ margin: '4px 0 0', color: 'var(--memora-primary)', fontWeight: 600 }}>
+                    {member.relationship}
+                  </p>
+                </div>
+              </button>
+
+              <AccessibleButton variant="secondary" fullWidth onClick={() => playIntroduction(member)}>
+                {isPlaying ? <Pause size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
+                {isPlaying ? t.pauseNarration : t.listen}
+              </AccessibleButton>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -33,12 +33,14 @@ class AgentOrchestrator:
         language: str,
         approved_memories: list[dict[str, Any]],
         recent_turns: list[dict[str, Any]],
+        graph_context: str = "",
     ) -> CompanionReply:
         return conversation_companion_agent.respond(
             participant_message=participant_message,
             language=language,
             approved_memories=approved_memories,
             recent_turns=recent_turns,
+            graph_context=graph_context,
         )
 
     def plan_video_storyboard(self, approved_photo_memories: list[dict[str, Any]]) -> list[dict[str, Any]]:

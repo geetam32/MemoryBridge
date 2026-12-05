@@ -1,27 +1,21 @@
-import {
-  BarChart3,
-  CalendarClock,
-  Film,
-  HeartHandshake,
-  Images,
-  LayoutDashboard,
-  Settings,
-  UserCheck,
-} from 'lucide-react';
-import { useEffect } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { APP_CONFIG } from '../../app/config';
+import { useEffect, useState } from 'react';
+import { Outlet } from 'react-router-dom';
 import { useAppContext } from '../../app/providers';
 import { useAuth } from '../../features/auth/useAuth';
 import { usePatientsQuery } from '../../features/caregiver/patient-profile/usePatients';
-import { Button } from '../ui/Button';
-import { LanguageToggle } from '../ui/LanguageToggle';
+import { useHelpRequestsQuery, useNotificationsQuery } from '../../lib/api/hooks';
+import { CaregiverHeader } from '../caregiver/CaregiverHeader';
+import { CaregiverSidebar } from '../caregiver/CaregiverSidebar';
+import { MobileBottomNav } from '../caregiver/MobileBottomNav';
+import { MobileNavigationDrawer } from '../caregiver/MobileNavigationDrawer';
 
 export function CaregiverLayout() {
-  const { t, selectedPatientId, setSelectedPatientId } = useAppContext();
-  const { user, signOut } = useAuth();
-  const { data: apiPatients, isLoading: patientsLoading } = usePatientsQuery();
-  const navigate = useNavigate();
+  const { selectedPatientId, setSelectedPatientId } = useAppContext();
+  const { user } = useAuth();
+  const { data: apiPatients } = usePatientsQuery();
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -36,186 +30,43 @@ export function CaregiverLayout() {
     }
   }, [user, apiPatients, selectedPatientId, setSelectedPatientId]);
 
-  const navItems = [
-    { to: '/caregiver/dashboard', label: t.navDashboard, icon: LayoutDashboard },
-    { to: '/caregiver/memories', label: t.navMemories, icon: Images },
-    { to: '/caregiver/videos', label: t.navVideos, icon: Film },
-    { to: '/caregiver/sessions', label: t.navSessions, icon: CalendarClock },
-    { to: '/caregiver/insights', label: t.navInsights, icon: BarChart3 },
-    { to: '/caregiver/patient', label: t.navSettings, icon: Settings },
-  ];
+  const activeId = selectedPatientId || apiPatients?.[0]?.id || null;
+  const helpQuery = useHelpRequestsQuery(activeId);
+  const notificationsQuery = useNotificationsQuery(Boolean(user));
 
-  const handleSignOut = async () => {
-    await signOut();
-    navigate('/login', { replace: true });
-  };
+  const openHelpCount = (helpQuery.data ?? []).filter((r) => r.status === 'open').length;
+  const unreadNotifCount = (notificationsQuery.data ?? []).filter((n) => !n.is_read).length;
+  const unresolvedAlertsCount = openHelpCount + unreadNotifCount;
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--color-surface-subtle)' }}>
-      {/* Left Sidebar */}
-      <aside
-        aria-label="Caregiver navigation"
-        style={{
-          width: '260px',
-          flexShrink: 0,
-          background: 'var(--color-white)',
-          borderRight: '1px solid var(--color-light-grey)',
-          padding: 'var(--space-6) var(--space-4)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: 'var(--space-6)',
-        }}
-      >
-        <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-          <Link
-            to="/"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              color: 'var(--color-text-primary)',
-              fontWeight: 700,
-              fontSize: '1.15rem',
-              padding: '0 var(--space-2)',
-            }}
-          >
-            <span
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '12px',
-                background: 'var(--color-soft-lavender)',
-                color: 'var(--color-accent)',
-                display: 'grid',
-                placeItems: 'center',
-              }}
-            >
-              <HeartHandshake size={20} aria-hidden="true" />
-            </span>
-            <span>{APP_CONFIG.BRAND_NAME}</span>
-          </Link>
+    <div className="cg-shell">
+      <CaregiverSidebar
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        unresolvedAlertsCount={unresolvedAlertsCount}
+      />
 
-          <nav style={{ display: 'grid', gap: '6px' }}>
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  style={({ isActive }) => ({
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    padding: '11px 14px',
-                    borderRadius: 'var(--radius-md)',
-                    fontWeight: isActive ? 600 : 500,
-                    background: isActive ? 'var(--color-soft-lavender)' : 'transparent',
-                    color: isActive ? 'var(--color-accent)' : 'var(--color-text-secondary)',
-                    textDecoration: 'none',
-                    transition: 'background var(--transition-fast)',
-                  })}
-                >
-                  <Icon size={18} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
-        </div>
+      <MobileNavigationDrawer
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        unresolvedAlertsCount={unresolvedAlertsCount}
+      />
 
-        <div
-          style={{
-            padding: 'var(--space-4)',
-            borderRadius: 'var(--radius-md)',
-            background: 'var(--color-pastel-cyan)',
-            display: 'grid',
-            gap: '10px',
-          }}
-        >
-          <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-info-text)' }}>
-            Simplified Patient Mode
-          </div>
-          <Link to="/patient" style={{ textDecoration: 'none' }}>
-            <Button variant="primary" size="sm" style={{ width: '100%' }}>
-              <UserCheck size={16} aria-hidden="true" />
-              {t.navPatientMode}
-            </Button>
-          </Link>
-        </div>
-      </aside>
+      <div className="cg-main-col">
+        <CaregiverHeader
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          unresolvedAlertsCount={unresolvedAlertsCount}
+        />
 
-      {/* Main Column */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <header
-          style={{
-            background: 'var(--color-white)',
-            borderBottom: '1px solid var(--color-light-grey)',
-            padding: 'var(--space-4) var(--space-8)',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 'var(--space-4)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <label
-              htmlFor="patient-selector"
-              style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-text-secondary)' }}
-            >
-              Active profile:
-            </label>
-            {user && patientsLoading ? (
-              <span style={{ fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
-                Loading profiles...
-              </span>
-            ) : user && apiPatients && apiPatients.length > 0 ? (
-              <select
-                id="patient-selector"
-                value={apiPatients.some((p) => p.id === selectedPatientId) ? selectedPatientId : apiPatients[0].id}
-                onChange={(e) => setSelectedPatientId(e.target.value)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-white)',
-                  fontWeight: 600,
-                }}
-              >
-                {apiPatients.map((patient) => (
-                  <option key={patient.id} value={patient.id}>
-                    {patient.display_name} ({patient.preferred_language.toUpperCase()})
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <Link to="/caregiver/patient" style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-                + Create patient profile
-              </Link>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <LanguageToggle />
-            {user ? (
-              <Button variant="secondary" size="sm" onClick={handleSignOut}>
-                Sign out
-              </Button>
-            ) : (
-              <Link to="/login">
-                <Button variant="secondary" size="sm">
-                  {t.signIn}
-                </Button>
-              </Link>
-            )}
-          </div>
-        </header>
-
-        <main style={{ padding: 'var(--space-8)', flex: 1, maxWidth: '1160px', width: '100%' }}>
+        <main className="cg-main">
           <Outlet />
         </main>
       </div>
+
+      <MobileBottomNav
+        onOpenMore={() => setMobileMenuOpen(true)}
+        unresolvedAlertsCount={unresolvedAlertsCount}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ from app.api.deps import (
     require_patient_owner,
 )
 from app.core.security import AuthenticatedUser
+from app.repositories.patient_repository import get_supabase_admin
 from app.schemas.patient import (
     PatientAccessCreate,
     PatientAccessRead,
@@ -54,6 +55,22 @@ def update_patient(
     service: PatientService = Depends(get_patient_service),
 ):
     return service.update_patient(patient_id=patient_id, payload=payload)
+
+
+@router.get("/{patient_id}/access", response_model=list[PatientAccessRead])
+def list_patient_access(
+    patient_id: str,
+    _access: dict = Depends(require_patient_access),
+):
+    sb = get_supabase_admin()
+    res = (
+        sb.table("caregiver_patient_access")
+        .select("*")
+        .eq("patient_id", patient_id)
+        .order("created_at")
+        .execute()
+    )
+    return res.data or []
 
 
 @router.post("/{patient_id}/access", response_model=PatientAccessRead, status_code=status.HTTP_201_CREATED)

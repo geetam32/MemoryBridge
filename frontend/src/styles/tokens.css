@@ -1,30 +1,43 @@
 :root {
-  /* Core Calm Wellness Palette */
+  /* Golden Memories Approved Core & Supporting Tokens (WCAG AA compliant) */
   --color-white: #ffffff;
-  --color-light-grey: #e9eaf0;
-  --color-soft-lavender: #e9e0ff;
-  --color-pastel-cyan: #ddf4f8;
-  --color-mint: #ddf1e2;
-  --color-light-peach: #fce9d9;
-
-  /* Accessible Accent & Text Tokens (WCAG AA compliant) */
-  --color-accent: #4e3fa3;
-  --color-accent-hover: #3d2f8a;
-  --color-accent-soft: #f4f0ff;
-  --color-text-primary: #1e293b;
-  --color-text-secondary: #475569;
-  --color-text-muted: #5b677a;
-  --color-border: #d5d8e2;
+  --color-canvas: #fff9ef;
+  --color-accent: #855221;
+  --color-accent-hover: #704319;
+  --color-accent-pressed: #603916;
+  --color-accent-soft: #f3e5cc;
+  --color-warm-accent: #ead2a8;
+  --color-sidebar: #382c20;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8f9fc;
-  --color-danger: #b42318;
-  --color-danger-bg: #fef3f2;
-  --color-success-text: #14532d;
-  --color-warning-text: #7c2d12;
-  --color-info-text: #0c4a6e;
+  --color-surface-subtle: #fff9ef;
+
+  --color-text-primary: #382c20;
+  --color-text-secondary: #675747;
+  --color-text-muted: #675747;
+  --color-border: #ddcbb1;
+  --color-light-grey: #ddcbb1;
+
+  /* Semantic Status Colors */
+  --color-success: #286348;
+  --color-success-bg: #e4f1e8;
+  --color-success-text: #286348;
+  --color-warning: #80520d;
+  --color-warning-bg: #fff0d5;
+  --color-warning-text: #80520d;
+  --color-danger: #963e37;
+  --color-danger-bg: #f8e9e5;
+  --color-danger-text: #963e37;
+  --color-info-text: #5a3817;
+
+  /* Legacy Tint Aliases (mapped to Golden Memories) */
+  --color-soft-lavender: #f3e5cc;
+  --color-pastel-cyan: #faf0dc;
+  --color-mint: #e4f1e8;
+  --color-mint-green: #e4f1e8;
+  --color-light-peach: #fff0d5;
 
   /* Typography */
-  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans', 'Noto Sans Telugu', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Radii */
   --radius-sm: 10px;
@@ -33,10 +46,10 @@
   --radius-xl: 24px;
   --radius-pill: 9999px;
 
-  /* Layered Soft Shadows */
-  --shadow-sm: 0 2px 8px rgba(30, 41, 59, 0.04), 0 1px 2px rgba(30, 41, 59, 0.03);
-  --shadow-md: 0 8px 24px rgba(30, 41, 59, 0.06), 0 2px 6px rgba(30, 41, 59, 0.04);
-  --shadow-lg: 0 16px 40px rgba(78, 63, 163, 0.09), 0 4px 12px rgba(30, 41, 59, 0.04);
+  /* Restrained Shadows */
+  --shadow-sm: 0 2px 6px rgba(56, 44, 32, 0.04);
+  --shadow-md: 0 6px 18px rgba(56, 44, 32, 0.06);
+  --shadow-lg: 0 12px 30px rgba(56, 44, 32, 0.08);
 
   /* Spacing */
   --space-1: 4px;

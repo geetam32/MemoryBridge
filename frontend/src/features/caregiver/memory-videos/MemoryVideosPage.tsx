@@ -1,241 +1,381 @@
-import { Check, Film, RefreshCw, Sparkles, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowDown, ArrowUp, CheckCircle2, Film, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AsyncErrorBlock, AsyncLoadingBlock, SuccessBanner } from '../../../components/ui/AsyncStateBar';
+import { ConfirmationDialog } from '../../../components/caregiver/ConfirmationDialog';
+import { PageHeader } from '../../../components/caregiver/PageHeader';
+import {
+  AsyncErrorBlock,
+  AsyncLoadingBlock,
+  SuccessBanner,
+} from '../../../components/ui/AsyncStateBar';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import {
   useApproveVideoJobMutation,
+  useCancelVideoJobMutation,
   useCreateVideoJobMutation,
+  useDeleteVideoJobMutation,
   useMemoriesQuery,
   useMusicTracksQuery,
   useRejectVideoJobMutation,
   useRetryVideoJobMutation,
   useVideoJobsQuery,
+  type ApiVideoJob,
 } from '../../../lib/api/hooks';
 import { useActivePatient } from '../patient-profile/useActivePatient';
 
+const MAX_FILM_PHOTOS = 5;
+
 export function MemoryVideosPage() {
-  const { activePatientId, activePatient, status } = useActivePatient();
+  const { activePatient, activePatientId, status } = useActivePatient();
   const memoriesQuery = useMemoriesQuery(activePatientId, { approval_status: 'approved' });
   const videosQuery = useVideoJobsQuery(activePatientId);
   const musicTracksQuery = useMusicTracksQuery();
 
-  const createJob = useCreateVideoJobMutation(activePatientId);
-  const approveJob = useApproveVideoJobMutation(activePatientId);
-  const rejectJob = useRejectVideoJobMutation(activePatientId);
-  const retryJob = useRetryVideoJobMutation(activePatientId);
+  const createVideoJob = useCreateVideoJobMutation(activePatientId);
+  const approveVideoJob = useApproveVideoJobMutation(activePatientId);
+  const rejectVideoJob = useRejectVideoJobMutation(activePatientId);
+  const retryVideoJob = useRetryVideoJobMutation(activePatientId);
+  const cancelVideoJob = useCancelVideoJobMutation(activePatientId);
+  const deleteVideoJob = useDeleteVideoJobMutation(activePatientId);
 
-  const [title, setTitle] = useState('Family Memory Video');
+  const [title, setTitle] = useState('Family Memory Film');
   const [provider, setProvider] = useState<'ffmpeg_slideshow' | 'magichour' | 'replicate'>('ffmpeg_slideshow');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
+  const [selectedMemoryIds, setSelectedMemoryIds] = useState<string[]>([]);
   const [narrationMediaId, setNarrationMediaId] = useState<string>('');
   const [musicTrackId, setMusicTrackId] = useState<string>('');
+  const [paidConfirmed, setPaidConfirmed] = useState(false);
+
+  const [confirmDeleteJob, setConfirmDeleteJob] = useState<ApiVideoJob | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
-  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const approvedPhotoMemories = useMemo(
+    () =>
+      (memoriesQuery.data ?? []).filter((m) =>
+        m.media.some((a) => a.media_type === 'image' && a.upload_status === 'uploaded'),
+      ),
+    [memoriesQuery.data],
+  );
+
+  const approvedAudioOptions = useMemo(
+    () =>
+      (memoriesQuery.data ?? []).flatMap((m) =>
+        m.media
+          .filter((a) => a.media_type === 'audio' && a.upload_status === 'uploaded')
+          .map((a) => ({ id: a.id, label: `${m.title} (${a.original_filename})` })),
+      ),
+    [memoriesQuery.data],
+  );
+
+  const musicTracks = musicTracksQuery.data ?? [
+    { id: 'gentle_morning', title: 'Gentle Morning Piano', mood: 'calm' },
+    { id: 'warm_evening', title: 'Warm Evening Strings', mood: 'nostalgic' },
+    { id: 'soft_flute', title: 'Soft Bamboo Flute', mood: 'peaceful' },
+  ];
 
   if (status === 'loading') {
-    return <AsyncLoadingBlock label="Loading memory videos..." />;
+    return <AsyncLoadingBlock label="Loading AI Film Studio..." />;
   }
+
   if (status === 'empty' || !activePatientId || !activePatient) {
     return (
       <EmptyState
-        title="No patient selected"
-        description="Select a patient profile to generate and review memory videos."
-        action={<Link to="/caregiver/patient"><Button variant="primary">Patient Profile</Button></Link>}
+        title="No patient profile selected"
+        description="Select or create a patient profile to create memory films."
+        action={
+          <Link to="/caregiver/patient">
+            <Button variant="primary">Manage Patient Profiles</Button>
+          </Link>
+        }
       />
     );
   }
 
-  const approvedPhotoMemories = (memoriesQuery.data ?? []).filter((m) =>
-    m.media.some((a) => a.media_type === 'image' && a.upload_status === 'uploaded'),
-  );
-  const approvedAudioOptions = (memoriesQuery.data ?? []).flatMap((m) =>
-    m.media
-      .filter((a) => a.media_type === 'audio' && a.upload_status === 'uploaded')
-      .map((a) => ({
-        id: a.id,
-        label: `${m.title} (${a.original_filename || 'audio recording'})`,
-      })),
-  );
-  const musicTracks = musicTracksQuery.data ?? [
-    { id: 'gentle_morning', title: 'Gentle Morning Acoustic', mood: 'calm' },
-    { id: 'warm_evening', title: 'Warm Evening Strings', mood: 'nostalgic' },
-    { id: 'soft_flute', title: 'Soft Bamboo Flute', mood: 'peaceful' },
-  ];
-  const jobs = videosQuery.data ?? [];
+  const toggleMemoryPhoto = (memId: string) => {
+    setFormError(null);
+    if (selectedMemoryIds.includes(memId)) {
+      setSelectedMemoryIds((prev) => prev.filter((id) => id !== memId));
+      return;
+    }
+    if (selectedMemoryIds.length >= MAX_FILM_PHOTOS) {
+      setFormError(`You can select up to ${MAX_FILM_PHOTOS} approved photos per film. Deselect one first.`);
+      return;
+    }
+    setSelectedMemoryIds((prev) => [...prev, memId]);
+  };
+
+  const moveSelected = (idx: number, dir: -1 | 1) => {
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= selectedMemoryIds.length) return;
+    setSelectedMemoryIds((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(nextIdx, 0, item);
+      return copy;
+    });
+  };
+
+  const isPaidProvider = provider !== 'ffmpeg_slideshow';
 
   const handleGenerate = async (e: FormEvent) => {
     e.preventDefault();
-    setErrMsg(null);
+    setFormError(null);
     setBanner(null);
-    if (selectedIds.length === 0) {
-      setErrMsg('Select at least one caregiver-approved photograph.');
+
+    if (selectedMemoryIds.length === 0) {
+      setFormError('Select at least 1 approved photo memory.');
       return;
     }
+    if (isPaidProvider && !paidConfirmed) {
+      setFormError('Please confirm external AI provider usage before starting a paid generation job.');
+      return;
+    }
+
     try {
-      await createJob.mutateAsync({
+      await createVideoJob.mutateAsync({
         patient_id: activePatientId,
-        title: title.trim() || 'Memory Video Recreation',
-        memory_ids: selectedIds,
-        narration_media_id: narrationMediaId || null,
-        music_track_id: musicTrackId || null,
+        memory_ids: selectedMemoryIds,
+        narration_media_id: narrationMediaId || undefined,
+        music_track_id: musicTrackId || undefined,
+        title: title.trim() || 'Family Memory Film',
         provider,
-        aspect_ratio: '16:9',
+        aspect_ratio: aspectRatio,
       });
-      setSelectedIds([]);
-      setNarrationMediaId('');
-      setMusicTrackId('');
-      setBanner('Video generation job queued. The worker will render your photos, captions, and audio into the final video.');
+      setBanner('Film job queued. Real-time status updates appear below.');
+      setSelectedMemoryIds([]);
+      setPaidConfirmed(false);
     } catch (err) {
-      setErrMsg(err instanceof Error ? err.message : 'Could not create video job.');
+      setFormError(err instanceof Error ? err.message : 'Could not start film job.');
     }
   };
 
+  const jobs = videosQuery.data ?? [];
+
   return (
     <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-      <div>
-        <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Memory Videos</h1>
-        <p style={{ margin: '6px 0 0', color: 'var(--color-text-secondary)' }}>
-          Generate subtle AI-animated video recreations from caregiver-approved photos for{' '}
-          <strong>{activePatient.display_name}</strong>. Every video is clearly labelled as an AI-generated recreation.
-        </p>
-      </div>
+      <PageHeader
+        title="AI Film Studio"
+        subtitle={`Compose gentle photo-based memory films or AI-recreated clips for ${activePatient.display_name}.`}
+        breadcrumbs={[{ label: 'Overview', to: '/caregiver/dashboard' }, { label: 'AI Film Studio' }]}
+      />
 
       {banner && <SuccessBanner message={banner} />}
-      {errMsg && <AsyncErrorBlock message={errMsg} />}
+      {formError && <AsyncErrorBlock message={formError} />}
+      {videosQuery.error && (
+        <AsyncErrorBlock message={(videosQuery.error as Error).message} onRetry={() => videosQuery.refetch()} />
+      )}
 
-      <Card title="Create New Memory Video" subtitle="Only caregiver-approved photos can be included">
+      <Card
+        title="Create Memory Film"
+        subtitle="FFmpeg photo films are free and local; Magic Hour and Replicate generate AI-recreated motion clips."
+      >
         {approvedPhotoMemories.length === 0 ? (
-          <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>
-            No approved photo memories available yet. Upload and approve photos in the Memory Library first.
+          <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
+            Approve at least one photo memory in the <Link to="/caregiver/memories">Memory Library</Link> first.
           </p>
         ) : (
-          <form onSubmit={handleGenerate} style={{ display: 'grid', gap: '14px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-              <label style={{ display: 'grid', gap: '6px' }}>
-                <span style={{ fontWeight: 600 }}>Video Title</span>
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                  style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
-                />
-              </label>
-              <label style={{ display: 'grid', gap: '6px' }}>
-                <span style={{ fontWeight: 600 }}>Image-to-Video Provider</span>
-                <select
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value as 'ffmpeg_slideshow' | 'magichour' | 'replicate')}
-                  style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
-                >
-                  <option value="ffmpeg_slideshow">FFmpeg Slideshow (Free, Telugu captions &amp; audio)</option>
-                  <option value="magichour">Magic Hour (ltx-2.5)</option>
-                  <option value="replicate">Replicate (wan-2.1-i2v)</option>
-                </select>
-              </label>
-            </div>
-
+          <form onSubmit={handleGenerate} style={{ display: 'grid', gap: '18px' }}>
+            {/* Step 1: Visual Thumbnail Photo Selector */}
             <div>
-              <div style={{ fontWeight: 600, marginBottom: '8px' }}>Select Approved Photos (up to 5)</div>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ fontWeight: 700, marginBottom: '8px' }}>
+                1. Select Approved Photos ({selectedMemoryIds.length}/{MAX_FILM_PHOTOS})
+              </div>
+              <div className="cg-grid-3">
                 {approvedPhotoMemories.map((m) => {
-                  const checked = selectedIds.includes(m.id);
+                  const checked = selectedMemoryIds.includes(m.id);
+                  const img = m.media.find((a) => a.media_type === 'image');
+                  const thumb = img?.thumbnail_url || img?.signed_url;
                   return (
-                    <label
+                    <button
                       key={m.id}
+                      type="button"
+                      onClick={() => toggleMemoryPhoto(m.id)}
+                      aria-pressed={checked}
                       style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '8px 12px',
-                        borderRadius: 'var(--radius-md)',
-                        border: checked ? '2px solid var(--color-accent)' : '1px solid var(--color-light-grey)',
-                        background: checked ? 'var(--color-soft-lavender)' : 'var(--color-white)',
+                        textAlign: 'left',
+                        padding: '10px',
+                        borderRadius: '14px',
+                        border: checked ? '2px solid var(--color-accent)' : '1px solid var(--color-border)',
+                        background: checked ? 'var(--color-accent-soft)' : 'var(--color-surface)',
                         cursor: 'pointer',
+                        display: 'grid',
+                        gap: '8px',
                       }}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          setSelectedIds((prev) =>
-                            e.target.checked ? [...prev.slice(0, 4), m.id] : prev.filter((x) => x !== m.id),
-                          )
-                        }
-                      />
-                      <span>{m.title}</span>
-                    </label>
+                      {thumb && (
+                        <img
+                          src={thumb}
+                          alt={m.title}
+                          style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '10px' }}
+                        />
+                      )}
+                      <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{m.title}</div>
+                    </button>
                   );
                 })}
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-              <label style={{ display: 'grid', gap: '6px' }}>
-                <span style={{ fontWeight: 600 }}>Narration Recording (optional)</span>
-                <select
-                  value={narrationMediaId}
-                  onChange={(e) => setNarrationMediaId(e.target.value)}
-                  style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
-                >
-                  <option value="">None (no narration)</option>
-                  {approvedAudioOptions.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {/* Step 2: Storyboard Order */}
+            {selectedMemoryIds.length > 1 && (
+              <div>
+                <div style={{ fontWeight: 700, marginBottom: '8px' }}>2. Arrange Storyboard Order</div>
+                <div style={{ display: 'grid', gap: '6px' }}>
+                  {selectedMemoryIds.map((id, idx) => {
+                    const mem = approvedPhotoMemories.find((m) => m.id === id);
+                    return (
+                      <div
+                        key={id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '8px 12px',
+                          borderRadius: '10px',
+                          background: 'var(--color-canvas)',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      >
+                        <span style={{ fontWeight: 600 }}>{idx + 1}. {mem?.title || id}</span>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <Button size="sm" variant="ghost" disabled={idx === 0} onClick={() => moveSelected(idx, -1)} aria-label="Move up">
+                            <ArrowUp size={14} />
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={idx === selectedMemoryIds.length - 1} onClick={() => moveSelected(idx, 1)} aria-label="Move down">
+                            <ArrowDown size={14} />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
-              <label style={{ display: 'grid', gap: '6px' }}>
-                <span style={{ fontWeight: 600 }}>Background Music (optional)</span>
+            {/* Step 3: Configuration */}
+            <div className="cg-grid-2">
+              <div>
+                <label htmlFor="vid-title" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                  Film Title
+                </label>
+                <input
+                  id="vid-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="vid-provider" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                  Rendering Mode
+                </label>
                 <select
+                  id="vid-provider"
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value as 'ffmpeg_slideshow' | 'magichour' | 'replicate')}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                >
+                  <option value="ffmpeg_slideshow">Photo-based Memory Film (FFmpeg — Free / Local)</option>
+                  <option value="magichour">AI-Recreated Motion Clips (Magic Hour — External Paid API)</option>
+                  <option value="replicate">AI-Recreated Motion Clips (Replicate — External Paid API)</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="vid-aspect" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                  Aspect Ratio
+                </label>
+                <select
+                  id="vid-aspect"
+                  value={aspectRatio}
+                  onChange={(e) => setAspectRatio(e.target.value as '16:9' | '9:16')}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                >
+                  <option value="16:9">Landscape (16:9)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="vid-music" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                  Background Music (optional)
+                </label>
+                <select
+                  id="vid-music"
                   value={musicTrackId}
                   onChange={(e) => setMusicTrackId(e.target.value)}
-                  style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-light-grey)' }}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
                 >
-                  <option value="">None (silent / narration only)</option>
+                  <option value="">No background music</option>
                   {musicTracks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title} ({t.mood})
-                    </option>
+                    <option key={t.id} value={t.id}>{t.title} ({t.mood})</option>
                   ))}
                 </select>
-              </label>
+              </div>
             </div>
 
+            {approvedAudioOptions.length > 0 && (
+              <div>
+                <label htmlFor="vid-narration" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                  Caregiver Audio Narration (optional)
+                </label>
+                <select
+                  id="vid-narration"
+                  value={narrationMediaId}
+                  onChange={(e) => setNarrationMediaId(e.target.value)}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                >
+                  <option value="">No narration</option>
+                  {approvedAudioOptions.map((a) => (
+                    <option key={a.id} value={a.id}>{a.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {isPaidProvider && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: 'var(--color-warning-bg)', border: '1px solid var(--color-border)' }}>
+                <input type="checkbox" checked={paidConfirmed} onChange={(e) => setPaidConfirmed(e.target.checked)} />
+                <span style={{ fontSize: '0.9rem' }}>
+                  I authorize external paid AI video generation and understand the result is an AI-recreated video, not authentic historical footage.
+                </span>
+              </label>
+            )}
+
             <div>
-              <Button type="submit" variant="primary" disabled={createJob.isPending}>
-                <Sparkles size={16} aria-hidden="true" /> {createJob.isPending ? 'Queueing...' : 'Generate Memory Video'}
+              <Button type="submit" variant="primary" disabled={createVideoJob.isPending}>
+                <Film size={16} aria-hidden="true" />
+                {createVideoJob.isPending ? 'Queuing Film...' : 'Generate Memory Film'}
               </Button>
             </div>
           </form>
         )}
       </Card>
 
+      {/* Film Jobs List */}
       {videosQuery.isLoading ? (
-        <AsyncLoadingBlock label="Loading video jobs..." />
+        <AsyncLoadingBlock label="Loading film jobs..." />
       ) : jobs.length === 0 ? (
-        <EmptyState title="No video jobs yet" description="Select approved photos above to create your first memory video recreation." />
+        <EmptyState title="No memory films generated yet" description="Select approved photos above to create a film." />
       ) : (
-        <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
+        <div className="cg-grid-2">
           {jobs.map((job) => (
             <Card key={job.id}>
               <div style={{ display: 'grid', gap: '12px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
                   <div>
-                    <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Film size={18} aria-hidden="true" /> {job.title}
-                    </h3>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
-                      Provider: {job.provider} • Progress: {job.progress}% • AI-generated recreation
+                    <h3 style={{ margin: 0, fontSize: '1.1rem' }}>{job.title}</h3>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
+                      {job.provider === 'ffmpeg_slideshow' ? 'Photo-based memory film' : `AI recreation (${job.provider})`} · {job.progress}%
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <Badge variant={job.status === 'ready' ? 'approved' : job.status === 'failed' ? 'rejected' : 'pending'}>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <Badge tone={job.status === 'ready' ? 'mint' : job.status === 'failed' ? 'grey' : 'peach'}>
                       {job.status}
                     </Badge>
                     <Badge variant={job.approval_status === 'approved' ? 'approved' : job.approval_status === 'rejected' ? 'rejected' : 'pending'}>
@@ -244,39 +384,92 @@ export function MemoryVideosPage() {
                   </div>
                 </div>
 
-                {job.error_message && <AsyncErrorBlock message={`${job.error_code || 'ERROR'}: ${job.error_message}`} />}
+                {job.error_message && <AsyncErrorBlock message={job.error_message} />}
 
                 {job.status === 'ready' && job.signed_url && (
                   <div style={{ display: 'grid', gap: '8px' }}>
-                    <div style={{ fontSize: '0.85rem', padding: '6px 10px', borderRadius: 'var(--radius-sm)', background: 'var(--color-light-peach)' }}>
-                      Disclosure: AI-generated recreation from still photographs — not authentic historical video.
+                    <div style={{ fontSize: '0.84rem', padding: '6px 10px', borderRadius: '8px', background: 'var(--color-canvas)', border: '1px solid var(--color-border)' }}>
+                      {job.provider === 'ffmpeg_slideshow'
+                        ? 'Photo-based memory slideshow compiled from approved family photos.'
+                        : 'AI-generated recreation from family photographs — requires caregiver approval.'}
                     </div>
-                    <video controls src={job.signed_url} style={{ width: '100%', maxHeight: '360px', borderRadius: 'var(--radius-md)', background: '#000' }} />
+                    <video controls src={job.signed_url} style={{ width: '100%', maxHeight: '280px', borderRadius: '10px' }} />
                   </div>
                 )}
 
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {job.status === 'ready' && job.approval_status !== 'approved' && (
-                    <Button variant="primary" size="sm" onClick={() => approveJob.mutate(job.id)}>
-                      <Check size={15} aria-hidden="true" /> Approve for Patient
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={async () => {
+                        try {
+                          await approveVideoJob.mutateAsync(job.id);
+                          setBanner(`Approved "${job.title}".`);
+                        } catch (err) {
+                          setFormError(err instanceof Error ? err.message : 'Owner role required to approve.');
+                        }
+                      }}
+                    >
+                      <CheckCircle2 size={14} /> Approve
                     </Button>
                   )}
                   {job.status === 'ready' && job.approval_status !== 'rejected' && (
-                    <Button variant="danger" size="sm" onClick={() => rejectJob.mutate(job.id)}>
-                      <X size={15} aria-hidden="true" /> Reject
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={async () => {
+                        try {
+                          await rejectVideoJob.mutateAsync(job.id);
+                          setBanner(`Rejected "${job.title}".`);
+                        } catch (err) {
+                          setFormError(err instanceof Error ? err.message : 'Reject failed.');
+                        }
+                      }}
+                    >
+                      <XCircle size={14} /> Reject
                     </Button>
                   )}
                   {job.status === 'failed' && (
-                    <Button variant="soft" size="sm" onClick={() => retryJob.mutate(job.id)}>
-                      <RefreshCw size={15} aria-hidden="true" /> Retry Job
+                    <Button size="sm" variant="secondary" onClick={() => retryVideoJob.mutate(job.id)}>
+                      <RotateCcw size={14} /> Retry
                     </Button>
                   )}
+                  {(job.status === 'queued' || job.status === 'planning') && (
+                    <Button size="sm" variant="secondary" onClick={() => cancelVideoJob.mutate(job.id)}>
+                      Cancel Job
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmDeleteJob(job)} aria-label={`Delete ${job.title}`}>
+                    <Trash2 size={14} /> Delete
+                  </Button>
                 </div>
               </div>
             </Card>
           ))}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(confirmDeleteJob)}
+        title="Delete Film Job"
+        message={`Delete "${confirmDeleteJob?.title}" and its rendered file?`}
+        confirmLabel="Delete"
+        danger
+        busy={deleteVideoJob.isPending}
+        onCancel={() => setConfirmDeleteJob(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteJob) return;
+          try {
+            await deleteVideoJob.mutateAsync(confirmDeleteJob.id);
+            setBanner(`Deleted "${confirmDeleteJob.title}".`);
+          } catch (err) {
+            setFormError(err instanceof Error ? err.message : 'Only the patient owner can delete video jobs.');
+          } finally {
+            setConfirmDeleteJob(null);
+          }
+        }}
+      />
     </div>
   );
 }

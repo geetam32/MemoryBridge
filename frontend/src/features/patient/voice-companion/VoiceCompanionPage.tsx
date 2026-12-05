@@ -1,10 +1,26 @@
-import { ArrowLeft, Mic, Pause, Play, Send, Square, Volume2, X } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { AsyncErrorBlock, AsyncLoadingBlock } from '../../../components/ui/AsyncStateBar';
-import { Button } from '../../../components/ui/Button';
-import { Card } from '../../../components/ui/Card';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ChevronDown,
+  ChevronUp,
+  Gauge,
+  Mic,
+  Pause,
+  Play,
+  RotateCcw,
+  Send,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
+import { VoiceOrb, type VoiceOrbState } from '../../../components/patient/companion/VoiceOrb';
+import { usePatientContext } from '../../../components/patient/PatientContext';
+import { PatientErrorState } from '../../../components/patient/shared/PatientStates';
 import { apiRequest } from '../../../lib/api/client';
+import type { MemoryRead } from '../../caregiver/memory-library/memoryTypes';
 
 interface ConversationTurnResponse {
   transcript: string;
@@ -29,48 +45,136 @@ export function VoiceCompanionPage() {
   const token = searchParams.get('token') || '';
   const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
 
-  const [language, setLanguage] = useState<'en' | 'te' | 'mixed'>('en');
-  const [recording, setRecording] = useState(false);
-  const [sending, setSending] = useState(false);
+  const { t, language, preferences, registerCleanup } = usePatientContext();
+
+  const [orbState, setOrbState] = useState<VoiceOrbState>(() =>
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle',
+  );
+  const [audioLevel, setAudioLevel] = useState(0);
   const [textInput, setTextInput] = useState('');
+  const [micDenied, setMicDenied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatItem[]>([]);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [slowSpeech, setSlowSpeech] = useState(() => preferences.speech_speed === 'slow');
+  const [muted, setMuted] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
   const cancelledRef = useRef(false);
+  const stoppedSessionRef = useRef(false);
+  const chunksRef = useRef<Blob[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const requestSeqRef = useRef(0);
 
-  const playAudioUrl = (url: string) => {
-    if (audioRef.current) {
-      audioRef.current.pause();
+  // Load approved memories to generate up to 3 grounded suggestions
+  const memoriesQuery = useQuery({
+    queryKey: ['patient-memories-suggestions', sessionId, token],
+    queryFn: () =>
+      apiRequest<{ memories: MemoryRead[] }>(`/api/v1/sessions/${sessionId}/memories${tokenQs}`),
+    enabled: Boolean(sessionId),
+  });
+
+  const stopAudioMeter = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
-    const audio = new Audio(url);
-    audioRef.current = audio;
-    audio.onplay = () => setIsPlaying(true);
-    audio.onpause = () => setIsPlaying(false);
-    audio.onended = () => setIsPlaying(false);
-    audio.play().catch(() => {});
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setAudioLevel(0);
+  };
+
+  const stopMicrophone = () => {
+    stopAudioMeter();
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // Ignore
+      }
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    }
   };
 
   const stopPlayback = () => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
-      setIsPlaying(false);
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+    setOrbState((prev) => (prev === 'speaking' ? 'idle' : prev));
+  };
+
+  const fullStopAll = () => {
+    cancelledRef.current = true;
+    requestSeqRef.current += 1;
+    stopMicrophone();
+    stopPlayback();
+    setOrbState('paused');
+  };
+
+  useEffect(() => {
+    const onOnline = () => setOrbState((s) => (s === 'offline' ? 'idle' : s));
+    const onOffline = () => setOrbState('offline');
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    const unregister = registerCleanup('voice-companion', () => {
+      stoppedSessionRef.current = true;
+      fullStopAll();
+    });
+
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      unregister();
+      fullStopAll();
+    };
+  }, [registerCleanup]);
+
+  const playAudioUrl = (url: string) => {
+    if (muted) return;
+    stopPlayback();
+    const audio = new Audio(url);
+    audio.playbackRate = slowSpeech ? 0.82 : 1.0;
+    audioRef.current = audio;
+    audio.onplay = () => setOrbState('speaking');
+    audio.onpause = () => setOrbState((s) => (s === 'speaking' ? 'idle' : s));
+    audio.onended = () => setOrbState('idle');
+    audio.play().catch(() => setOrbState('idle'));
   };
 
   const sendTurn = async (opts: { audioBlob?: Blob; text?: string }) => {
     if (!sessionId) return;
-    setSending(true);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setOrbState('offline');
+      return;
+    }
+
+    const mySeq = ++requestSeqRef.current;
+    stoppedSessionRef.current = false;
+    setOrbState('processing');
     setErrorMsg(null);
+
     try {
       const form = new FormData();
       form.append('session_id', sessionId);
       form.append('language', language);
-      form.append('synthesize_speech', 'true');
+      form.append('synthesize_speech', muted ? 'false' : 'true');
       if (opts.text) form.append('text', opts.text);
       if (opts.audioBlob) form.append('audio', opts.audioBlob, 'utterance.webm');
 
@@ -78,6 +182,11 @@ export function VoiceCompanionPage() {
         method: 'POST',
         body: form,
       });
+
+      // Disregard late response if conversation was stopped/cancelled
+      if (stoppedSessionRef.current || requestSeqRef.current !== mySeq) {
+        return;
+      }
 
       let audioUrl: string | undefined;
       if (res.audio_base64 && res.audio_mime_type) {
@@ -90,54 +199,90 @@ export function VoiceCompanionPage() {
         { id: `${Date.now()}-c`, role: 'companion', text: res.response_text, audioUrl },
       ]);
 
-      if (audioUrl) {
+      if (audioUrl && !muted) {
         playAudioUrl(audioUrl);
+      } else {
+        setOrbState('idle');
       }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not reach companion. Please try again.');
-    } finally {
-      setSending(false);
+    } catch {
+      if (stoppedSessionRef.current || requestSeqRef.current !== mySeq) return;
+      setOrbState('error');
+      setErrorMsg(t.connectionErrorDesc);
     }
   };
 
   const startRecording = async () => {
+    if (orbState === 'listening' || orbState === 'processing') return;
     setErrorMsg(null);
+    setMicDenied(false);
     cancelledRef.current = false;
+    stoppedSessionRef.current = false;
+    stopPlayback();
+
+    setOrbState('requesting_permission');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      // Live audio level meter
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioCtxRef.current = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          const tick = () => {
+            analyser.getByteFrequencyData(data);
+            const avg = data.reduce((a, b) => a + b, 0) / (data.length || 1);
+            setAudioLevel(Math.min(1, avg / 90));
+            rafRef.current = requestAnimationFrame(tick);
+          };
+          rafRef.current = requestAnimationFrame(tick);
+        }
+      } catch {
+        // Meter optional
+      }
+
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = () => {
+        stopAudioMeter();
         stream.getTracks().forEach((tr) => tr.stop());
+        streamRef.current = null;
         if (!cancelledRef.current && chunksRef.current.length > 0) {
           const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
           sendTurn({ audioBlob: blob });
+        } else if (orbState !== 'paused') {
+          setOrbState('idle');
         }
       };
+
       mediaRecorderRef.current = recorder;
       recorder.start();
-      setRecording(true);
+      setOrbState('listening');
     } catch {
-      setErrorMsg('Microphone permission is required for voice input, or you can type below.');
+      setMicDenied(true);
+      setOrbState('error');
     }
   };
 
   const stopAndSendRecording = () => {
-    if (mediaRecorderRef.current && recording) {
+    if (mediaRecorderRef.current && orbState === 'listening') {
       mediaRecorderRef.current.stop();
-      setRecording(false);
     }
   };
 
   const cancelRecording = () => {
     cancelledRef.current = true;
-    if (mediaRecorderRef.current && recording) {
-      mediaRecorderRef.current.stop();
-      setRecording(false);
-    }
+    stopMicrophone();
+    setOrbState('idle');
   };
 
   const handleTextSubmit = (e: FormEvent) => {
@@ -148,117 +293,259 @@ export function VoiceCompanionPage() {
     sendTurn({ text: msg });
   };
 
-  return (
-    <div style={{ display: 'grid', gap: 'var(--space-5)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <Link to={`/experience/${sessionId}${tokenQs}`}>
-          <Button variant="soft" size="lg">
-            <ArrowLeft size={20} aria-hidden="true" /> Back
-          </Button>
-        </Link>
+  const lastCompanionMsg = [...messages].reverse().find((m) => m.role === 'companion');
+  const approvedMemories = memoriesQuery.data?.memories ?? [];
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {(['en', 'te', 'mixed'] as const).map((lang) => (
-            <Button
-              key={lang}
-              variant={language === lang ? 'primary' : 'soft'}
-              size="lg"
-              onClick={() => setLanguage(lang)}
-            >
-              {lang === 'en' ? 'English' : lang === 'te' ? 'తెలుగు (Telugu)' : 'Tenglish'}
-            </Button>
-          ))}
-        </div>
+  const suggestions: string[] = [];
+  if (preferences.enable_suggestions !== false) {
+    if (approvedMemories[0]?.title) {
+      suggestions.push(`${t.suggestionMemory}: ${approvedMemories[0].title}`);
+    } else {
+      suggestions.push(t.suggestionMemory);
+    }
+    suggestions.push(t.suggestionFamily);
+    if (approvedMemories.length > 1) {
+      suggestions.push(t.suggestionStory);
+    }
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: '24px', maxWidth: '860px', margin: '0 auto' }}>
+      <div style={{ textAlign: 'center', display: 'grid', gap: '6px' }}>
+        <h1 className="memora-h1">{t.talkWithMemora}</h1>
+        <p className="memora-body" style={{ margin: 0, color: 'var(--memora-text-secondary)' }}>
+          {t.voiceSubtitle}
+        </p>
       </div>
 
-      {errorMsg && <AsyncErrorBlock message={errorMsg} />}
+      {micDenied && (
+        <PatientErrorState
+          title={t.micDeniedTitle}
+          description={t.micDeniedDesc}
+          onRetry={startRecording}
+        />
+      )}
 
-      <Card>
-        <div style={{ display: 'grid', gap: 'var(--space-5)' }}>
-          <div style={{ textAlign: 'center' }}>
-            <h1 style={{ margin: 0, fontSize: '1.8rem' }}>Reminiscence Companion</h1>
-            <p style={{ color: 'var(--color-text-secondary)', fontSize: '1.05rem', marginTop: '6px' }}>
-              Press to speak or type below. Only caregiver-approved memories are shared.
+      {errorMsg && !micDenied && (
+        <PatientErrorState
+          title={t.connectionErrorTitle}
+          description={errorMsg}
+          onRetry={() => setErrorMsg(null)}
+        />
+      )}
+
+      {/* Central Voice Orb & Primary Controls */}
+      <section className="memora-card" style={{ display: 'grid', gap: '22px', justifyItems: 'center' }}>
+        <VoiceOrb state={orbState} audioLevel={audioLevel} />
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'center', width: '100%' }}>
+          {orbState === 'listening' ? (
+            <>
+              <AccessibleButton variant="primary" onClick={stopAndSendRecording}>
+                <Square size={22} aria-hidden="true" />
+                {t.stopListening}
+              </AccessibleButton>
+              <AccessibleButton variant="danger" onClick={cancelRecording}>
+                <X size={22} aria-hidden="true" />
+                {t.cancelSpeech}
+              </AccessibleButton>
+            </>
+          ) : orbState === 'paused' ? (
+            <AccessibleButton variant="primary" onClick={() => setOrbState('idle')}>
+              <Play size={22} aria-hidden="true" />
+              {t.resumeConversation}
+            </AccessibleButton>
+          ) : (
+            <AccessibleButton
+              variant="primary"
+              disabled={orbState === 'processing' || orbState === 'requesting_permission'}
+              onClick={startRecording}
+            >
+              <Mic size={24} aria-hidden="true" />
+              {t.tapToSpeak}
+            </AccessibleButton>
+          )}
+
+          {orbState === 'speaking' && (
+            <AccessibleButton variant="warm" onClick={stopPlayback}>
+              <Pause size={22} aria-hidden="true" />
+              {t.cancelSpeech}
+            </AccessibleButton>
+          )}
+        </div>
+
+        {/* Current Assistant Response */}
+        {lastCompanionMsg && (
+          <div
+            style={{
+              width: '100%',
+              padding: '20px 22px',
+              borderRadius: '18px',
+              background: 'var(--memora-secondary)',
+              border: '1.5px solid var(--memora-border)',
+              display: 'grid',
+              gap: '12px',
+            }}
+          >
+            <div style={{ fontWeight: 700, color: 'var(--memora-primary)', fontSize: '1rem' }}>
+              {t.memoraLabel}
+            </div>
+            <p className="memora-body" style={{ margin: 0 }}>
+              {lastCompanionMsg.text}
             </p>
           </div>
+        )}
 
-          {/* Push-to-Talk Controls (never continuous listening) */}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', flexWrap: 'wrap' }}>
-            {!recording ? (
-              <Button variant="primary" size="xl" onClick={startRecording} disabled={sending}>
-                <Mic size={24} aria-hidden="true" /> Tap to Speak
-              </Button>
-            ) : (
-              <>
-                <Button variant="primary" size="xl" onClick={stopAndSendRecording}>
-                  <Square size={22} aria-hidden="true" /> Recording... Tap to Send
-                </Button>
-                <Button variant="danger" size="xl" onClick={cancelRecording}>
-                  <X size={22} aria-hidden="true" /> Cancel
-                </Button>
-              </>
-            )}
+        {/* Secondary Voice Controls */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center' }}>
+          {lastCompanionMsg?.audioUrl && (
+            <AccessibleButton
+              variant="secondary"
+              compact
+              onClick={() => playAudioUrl(lastCompanionMsg.audioUrl!)}
+            >
+              <RotateCcw size={18} aria-hidden="true" />
+              {t.replayResponse}
+            </AccessibleButton>
+          )}
 
-            {isPlaying && (
-              <Button variant="soft" size="xl" onClick={stopPlayback}>
-                <Pause size={22} aria-hidden="true" /> Stop Audio
-              </Button>
-            )}
-          </div>
+          <AccessibleButton
+            variant={slowSpeech ? 'primary' : 'surface'}
+            compact
+            aria-pressed={slowSpeech}
+            onClick={() => setSlowSpeech((s) => !s)}
+          >
+            <Gauge size={18} aria-hidden="true" />
+            {slowSpeech ? t.speakSlowly : t.normalSpeed}
+          </AccessibleButton>
 
-          {sending && <AsyncLoadingBlock label="Listening and preparing a gentle response..." />}
+          <AccessibleButton
+            variant={muted ? 'warm' : 'surface'}
+            compact
+            aria-pressed={muted}
+            onClick={() => {
+              if (!muted) stopPlayback();
+              setMuted((m) => !m);
+            }}
+          >
+            {muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
+            {muted ? t.unmuteAudio : t.muteAudio}
+          </AccessibleButton>
 
-          {/* Conversation History */}
           {messages.length > 0 && (
-            <div style={{ display: 'grid', gap: '12px', maxHeight: '360px', overflowY: 'auto', padding: '4px' }}>
+            <AccessibleButton variant="danger" compact onClick={fullStopAll}>
+              <Square size={16} aria-hidden="true" />
+              {t.endConversation}
+            </AccessibleButton>
+          )}
+        </div>
+      </section>
+
+      {/* Contextual Conversation Suggestions (max 3) */}
+      {suggestions.length > 0 && (
+        <section aria-label={t.suggestionsLabel} style={{ display: 'grid', gap: '10px' }}>
+          <div className="memora-secondary-text" style={{ textAlign: 'center', fontWeight: 600 }}>
+            {t.suggestionsLabel}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center' }}>
+            {suggestions.slice(0, 3).map((s) => (
+              <AccessibleButton
+                key={s}
+                variant="warm"
+                compact
+                disabled={orbState === 'processing' || orbState === 'listening'}
+                onClick={() => sendTurn({ text: s })}
+              >
+                {s}
+              </AccessibleButton>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Text Fallback Input */}
+      <form
+        onSubmit={handleTextSubmit}
+        className="memora-card"
+        style={{
+          padding: '16px',
+          display: 'flex',
+          gap: '10px',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+        }}
+      >
+        <input
+          value={textInput}
+          onChange={(e) => setTextInput(e.target.value)}
+          placeholder={t.typePlaceholder}
+          aria-label={t.typePlaceholder}
+          style={{
+            flex: 1,
+            minWidth: '200px',
+            minHeight: '56px',
+            padding: '12px 16px',
+            fontSize: '1.15rem',
+            borderRadius: '14px',
+            border: '1.5px solid var(--memora-border)',
+            background: 'var(--memora-bg)',
+          }}
+        />
+        <AccessibleButton
+          type="submit"
+          variant="primary"
+          disabled={orbState === 'processing' || !textInput.trim()}
+        >
+          <Send size={20} aria-hidden="true" />
+          {t.send}
+        </AccessibleButton>
+      </form>
+
+      {/* Optional Accessible Transcript */}
+      {messages.length > 0 && (
+        <div className="memora-card" style={{ padding: '16px 20px' }}>
+          <button
+            type="button"
+            onClick={() => setShowTranscript((v) => !v)}
+            aria-expanded={showTranscript}
+            style={{
+              width: '100%',
+              background: 'transparent',
+              border: 'none',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              cursor: 'pointer',
+              fontSize: '1.05rem',
+              fontWeight: 600,
+              padding: '6px 0',
+            }}
+          >
+            <span>{t.transcriptToggle}</span>
+            {showTranscript ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+          </button>
+
+          {showTranscript && (
+            <div style={{ display: 'grid', gap: '12px', marginTop: '12px' }}>
               {messages.map((m) => (
                 <div
                   key={m.id}
                   style={{
-                    padding: '14px 18px',
-                    borderRadius: 'var(--radius-lg)',
-                    background: m.role === 'patient' ? 'var(--color-pastel-cyan)' : 'var(--color-soft-lavender)',
-                    justifySelf: m.role === 'patient' ? 'end' : 'start',
-                    maxWidth: '85%',
+                    padding: '12px 16px',
+                    borderRadius: '14px',
+                    background: m.role === 'patient' ? 'var(--memora-warm-accent)' : 'var(--memora-secondary)',
                   }}
                 >
-                  <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>
-                    {m.role === 'patient' ? 'You' : 'Companion'}
+                  <div style={{ fontSize: '0.88rem', fontWeight: 700, marginBottom: '4px' }}>
+                    {m.role === 'patient' ? t.youLabel : t.memoraLabel}
                   </div>
-                  <div style={{ fontSize: '1.15rem', lineHeight: 1.55 }}>{m.text}</div>
-                  {m.audioUrl && (
-                    <div style={{ marginTop: '8px' }}>
-                      <Button variant="ghost" size="sm" onClick={() => playAudioUrl(m.audioUrl!)}>
-                        <Volume2 size={16} aria-hidden="true" /> <Play size={14} aria-hidden="true" /> Replay Voice
-                      </Button>
-                    </div>
-                  )}
+                  <div className="memora-body">{m.text}</div>
                 </div>
               ))}
             </div>
           )}
-
-          {/* Text Fallback */}
-          <form onSubmit={handleTextSubmit} style={{ display: 'flex', gap: '10px' }}>
-            <input
-              value={textInput}
-              onChange={(e) => setTextInput(e.target.value)}
-              placeholder="Or type your message here..."
-              aria-label="Type your message"
-              style={{
-                flex: 1,
-                padding: '14px 16px',
-                fontSize: '1.1rem',
-                borderRadius: 'var(--radius-md)',
-                border: '2px solid var(--color-light-grey)',
-              }}
-            />
-            <Button type="submit" variant="primary" size="lg" disabled={sending}>
-              <Send size={20} aria-hidden="true" /> Send
-            </Button>
-          </form>
         </div>
-      </Card>
+      )}
     </div>
   );
 }
