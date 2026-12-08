@@ -6,11 +6,12 @@ import {
   Clock,
   Film,
   Images,
+  Moon,
   Play,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../../../components/caregiver/PageHeader';
 import { AsyncErrorBlock, AsyncLoadingBlock } from '../../../components/ui/AsyncStateBar';
 import { Badge } from '../../../components/ui/Badge';
@@ -18,6 +19,7 @@ import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import {
+  useCreateSessionMutation,
   useHelpRequestsQuery,
   useInsightsQuery,
   useMarkNotificationReadMutation,
@@ -35,6 +37,7 @@ function sanitizeCaregiverLink(path: string | null | undefined): string | null {
 }
 
 export function DashboardPage() {
+  const navigate = useNavigate();
   const { activePatient, activePatientId, status } = useActivePatient();
   const memoriesQuery = useMemoriesQuery(activePatientId);
   const sessionsQuery = useSessionsQuery(activePatientId);
@@ -44,6 +47,7 @@ export function DashboardPage() {
   const helpQuery = useHelpRequestsQuery(activePatientId);
   const notificationsQuery = useNotificationsQuery(Boolean(activePatientId));
   const markRead = useMarkNotificationReadMutation();
+  const createSession = useCreateSessionMutation(activePatientId ?? '');
 
   if (status === 'loading') {
     return <AsyncLoadingBlock label="Loading caregiver workspace..." />;
@@ -118,9 +122,39 @@ export function DashboardPage() {
                 Start Patient Session
               </Button>
             </Link>
+            <Button
+              variant="secondary"
+              disabled={createSession.isPending}
+              onClick={async () => {
+                const created = await createSession.mutateAsync({
+                  patient_id: activePatientId,
+                  title: 'Evening Calm',
+                  language: activePatient.preferred_language,
+                });
+                navigate(`/experience/${created.id}?mode=comfort&token=${encodeURIComponent(created.patient_access_token || '')}`);
+              }}
+            >
+              <Moon size={16} aria-hidden="true" />
+              {createSession.isPending ? 'Opening…' : 'Evening Calm'}
+            </Button>
           </>
         }
       />
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+        <Link to="/caregiver/everyday?kind=event">
+          <Button variant="secondary" size="sm">Record what happened</Button>
+        </Link>
+        <Link to="/caregiver/everyday?kind=handover">
+          <Button variant="secondary" size="sm">Leave a handover note</Button>
+        </Link>
+        <Link to="/caregiver/everyday?kind=object">
+          <Button variant="secondary" size="sm">Find my things</Button>
+        </Link>
+        <Link to="/caregiver/everyday?kind=routine">
+          <Button variant="secondary" size="sm">Today’s routines</Button>
+        </Link>
+      </div>
 
       {anyError && (
         <AsyncErrorBlock

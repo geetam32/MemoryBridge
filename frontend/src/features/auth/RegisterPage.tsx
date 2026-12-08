@@ -104,7 +104,7 @@ export function RegisterPage() {
                 type="text"
                 autoComplete="name"
                 required
-                placeholder="Anand"
+                placeholder="e.g., Anu Rao"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 style={{

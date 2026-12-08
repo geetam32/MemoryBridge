@@ -30,6 +30,7 @@ export function SessionsPage() {
   const updateSession = useUpdateSessionStatusMutation(activePatientId);
   const createObservation = useCreateObservationMutation(activePatientId);
 
+  const [visitMode,setVisitMode] = useState("together");
   const [sessionTitle, setSessionTitle] = useState('Afternoon Reminiscence');
   const [sessionLang, setSessionLang] = useState<'en' | 'te' | 'mixed'>('en');
   const [collectionId, setCollectionId] = useState<string>('');
@@ -103,6 +104,7 @@ export function SessionsPage() {
         breadcrumbs={[{ label: 'Overview', to: '/caregiver/dashboard' }, { label: 'Guided Sessions' }]}
       />
 
+      {activePatient.accessibility_preferences.stop_signal && <p><strong>How I ask to stop</strong> · {activePatient.accessibility_preferences.stop_signal}</p>}
       {banner && <SuccessBanner message={banner} />}
       {errMsg && <AsyncErrorBlock message={errMsg} />}
       {sessionsQuery.error && (
@@ -158,7 +160,19 @@ export function SessionsPage() {
             </div>
           </div>
 
-          <div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
+              Visit mode
+              <select
+                value={visitMode}
+                onChange={(e) => setVisitMode(e.target.value)}
+                style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+              >
+                <option value="explore">Explore · independent</option>
+                <option value="together">Together · shared choices</option>
+                <option value="comfort">Comfort · caregiver operates</option>
+              </select>
+            </label>
             <Button type="submit" variant="primary" disabled={createSession.isPending}>
               <Play size={16} aria-hidden="true" />
               {createSession.isPending ? 'Creating Session...' : 'Start Patient Session'}
@@ -247,7 +261,7 @@ export function SessionsPage() {
         <Card title="Caregiver Observations">
           <form onSubmit={handleAddObservation} style={{ display: 'grid', gap: '10px', marginBottom: '14px' }}>
             <select
-              aria-label="Related session"
+              aria-label="Related session (optional)"
               value={obsSessionId}
               onChange={(e) => setObsSessionId(e.target.value)}
               style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}

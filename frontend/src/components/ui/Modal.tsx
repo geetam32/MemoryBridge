@@ -41,13 +41,15 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
       <div
         style={{
           background: 'var(--color-white)',
+          color: 'var(--color-text-primary)',
+          border: '1px solid var(--color-border)',
           borderRadius: 'var(--radius-xl)',
           boxShadow: 'var(--shadow-lg)',
-          border: '1px solid var(--color-border)',
           width: '100%',
-          maxWidth: '580px',
+          maxWidth: '640px',
           maxHeight: '90dvh',
-          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
           padding: 'var(--space-6)',
         }}
         onClick={(e) => e.stopPropagation()}
@@ -58,6 +60,7 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
             alignItems: 'center',
             justifyContent: 'space-between',
             marginBottom: 'var(--space-4)',
+            flexShrink: 0,
           }}
         >
           <h2 id="modal-title" style={{ margin: 0, fontSize: '1.25rem' }}>
@@ -67,7 +70,9 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
             <X size={18} />
           </Button>
         </div>
-        {children}
+        <div style={{ overflowY: 'auto', paddingRight: '4px' }}>
+          {children}
+        </div>
       </div>
     </div>
   );

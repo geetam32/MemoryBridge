@@ -1,5 +1,5 @@
 import { Accessibility, ArrowRight, HeartHandshake, ShieldCheck, Sparkles } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { APP_CONFIG } from '../../app/config';
 import { useAppContext } from '../../app/providers';
 import { Badge } from '../../components/ui/Badge';
@@ -9,6 +9,7 @@ import { LanguageToggle } from '../../components/ui/LanguageToggle';
 
 export function LandingPage() {
   const { t } = useAppContext();
+  const navigate = useNavigate();
 
   return (
     <div style={{ minHeight: '100vh', background: 'linear-gradient(180deg, #FFF9EF 0%, #F3E5CC 100%)' }}>
@@ -34,12 +35,8 @@ export function LandingPage() {
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
             <LanguageToggle />
-            <Link to="/login">
-              <Button variant="secondary">{t.signIn}</Button>
-            </Link>
-            <Link to="/register">
-              <Button variant="primary">{t.register}</Button>
-            </Link>
+            <Button variant="secondary" onClick={() => navigate('/login')}>{t.signIn}</Button>
+            <Button variant="primary" onClick={() => navigate('/register')}>{t.register}</Button>
           </div>
         </div>
       </header>
@@ -62,17 +59,13 @@ export function LandingPage() {
               {t.heroSubtitle}
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', paddingTop: 'var(--space-2)' }}>
-              <Link to="/caregiver/dashboard">
-                <Button size="lg" variant="primary">
-                  Open Caregiver Dashboard
-                  <ArrowRight size={18} aria-hidden="true" />
-                </Button>
-              </Link>
-              <Link to="/caregiver/sessions">
-                <Button size="lg" variant="soft">
-                  {t.tryPatientPreview}
-                </Button>
-              </Link>
+              <Button size="lg" variant="primary" onClick={() => navigate('/caregiver/dashboard')}>
+                Open Caregiver Dashboard
+                <ArrowRight size={18} aria-hidden="true" />
+              </Button>
+              <Button size="lg" variant="soft" onClick={() => navigate('/caregiver/sessions')}>
+                {t.tryPatientPreview}
+              </Button>
             </div>
           </div>
         </section>

@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.v1.everyday import router as everyday_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.conversation import router as conversation_router
 from app.api.v1.family import router as family_router
@@ -11,6 +12,7 @@ from app.api.v1.sessions import router as sessions_router
 from app.api.v1.videos import router as videos_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
+api_v1_router.include_router(everyday_router)
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(patients_router)
 api_v1_router.include_router(memories_router)

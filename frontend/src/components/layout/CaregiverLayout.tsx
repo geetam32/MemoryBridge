@@ -8,9 +8,10 @@ import { CaregiverHeader } from '../caregiver/CaregiverHeader';
 import { CaregiverSidebar } from '../caregiver/CaregiverSidebar';
 import { MobileBottomNav } from '../caregiver/MobileBottomNav';
 import { MobileNavigationDrawer } from '../caregiver/MobileNavigationDrawer';
+import '../../features/everyday/everyday.css';
 
 export function CaregiverLayout() {
-  const { selectedPatientId, setSelectedPatientId } = useAppContext();
+  const { selectedPatientId, setSelectedPatientId, caregiverTheme } = useAppContext();
   const { user } = useAuth();
   const { data: apiPatients } = usePatientsQuery();
 
@@ -39,7 +40,7 @@ export function CaregiverLayout() {
   const unresolvedAlertsCount = openHelpCount + unreadNotifCount;
 
   return (
-    <div className="cg-shell">
+    <div className="cg-shell" data-caregiver-theme={caregiverTheme}>
       <CaregiverSidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}

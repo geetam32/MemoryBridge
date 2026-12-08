@@ -1,0 +1,307 @@
+/* Memora Patient & Everyday Care Experience — Warm Family Album */
+.visitpage {
+  min-height: 100vh;
+  background: var(--color-cream, #faf6f0);
+  color: var(--color-text-primary, #1e2420);
+  font-family: var(--font-sans);
+}
+
+.visitpage main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  display: grid;
+  gap: 1.25rem;
+}
+
+.visitbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem clamp(1rem, 3vw, 2rem);
+  background: #fffdf9;
+  border-bottom: 2px solid var(--color-sand-border, #d5cbb8);
+}
+
+.visitbar strong {
+  margin-right: auto;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  color: var(--color-forest, #1f4e3d);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.visitbar button,
+.careboard button,
+.visitcard button,
+.visitlink {
+  border: 2px solid var(--color-sand-border, #d5cbb8);
+  border-radius: 16px;
+  background: #ffffff;
+  color: var(--color-text-primary, #1e2420);
+  padding: 0.85rem 1.25rem;
+  min-height: 52px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  text-decoration: none;
+  transition: transform var(--transition-fast, 160ms ease), background var(--transition-fast, 160ms ease), border-color var(--transition-fast, 160ms ease);
+}
+
+.visitbar button:hover:not(:disabled),
+.careboard button:hover:not(:disabled),
+.visitlink:hover {
+  transform: translateY(-1px);
+  border-color: var(--color-forest, #1f4e3d);
+}
+
+.visitbar button.quiet-btn {
+  background: var(--color-coral, #d95d48);
+  border-color: var(--color-coral, #d95d48);
+  color: #ffffff;
+}
+
+.visitbar button.quiet-btn:hover:not(:disabled) {
+  background: #be4b37;
+  border-color: #be4b37;
+}
+
+.careboard button[aria-pressed='true'],
+.careform button[type='submit'],
+.visitlink.primary-choice,
+.careboard button.primary-choice,
+.visitcard button.primary-choice {
+  background: var(--color-forest, #1f4e3d);
+  border-color: var(--color-forest, #1f4e3d);
+  color: #ffffff;
+}
+
+.careboard button.warm-choice,
+.visitlink.warm-choice {
+  background: var(--color-tangerine-soft, #fef1e6);
+  border-color: var(--color-tangerine, #e07a38);
+  color: #7c3208;
+}
+
+.careboard button:disabled,
+.visitbar button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.careboard,
+.careform,
+.visitcard {
+  display: grid;
+  gap: 1rem;
+}
+
+.careboard h1,
+.careboard h2,
+.visitcard h3,
+.visitcard p {
+  margin: 0;
+}
+
+.careboard h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 4.5vw, 2.75rem);
+  color: var(--color-forest, #1f4e3d);
+  line-height: 1.2;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.careform,
+.visitcard {
+  padding: 1.35rem;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 2px solid var(--color-sand-border, #d5cbb8);
+}
+
+.visitcard.sand-mat {
+  background: var(--color-sand, #efe8dc);
+}
+
+.visitcard[data-playing='true'],
+.audio-banner[data-playing='true'] {
+  border-color: var(--color-tangerine, #e07a38);
+  background: var(--color-tangerine-soft, #fef1e6);
+  box-shadow: 0 0 0 4px rgba(224, 122, 56, 0.16);
+}
+
+.audio-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.2rem;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 2px solid var(--color-sand-border, #d5cbb8);
+}
+
+.audio-banner[hidden] {
+  display: none;
+}
+
+.careform label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.careform input,
+.careform select,
+.careform textarea,
+.careboard input {
+  font: inherit;
+  border: 2px solid var(--color-sand-border, #d5cbb8);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  width: 100%;
+  background: var(--color-surface, #ffffff);
+}
+
+/* Tactile uncropped family photo matting */
+.photo-frame {
+  background: var(--color-sand, #efe8dc);
+  border: 2px solid var(--color-sand-border, #d5cbb8);
+  border-radius: 18px;
+  padding: 0.75rem;
+  display: grid;
+  place-items: center;
+}
+
+.visitcard img,
+.choices img,
+.photo-frame img {
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 12px;
+  display: block;
+}
+
+.visitlink {
+  flex-direction: column;
+  text-align: center;
+  padding: 1rem;
+}
+
+.visitlink img {
+  max-height: 180px;
+  margin-bottom: 0.4rem;
+}
+
+.visitpage audio {
+  max-width: 100%;
+}
+
+.choices button:focus-visible,
+.visitpage button:focus-visible,
+.visitpage a:focus-visible {
+  outline: 3px solid var(--color-tangerine, #e07a38);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .visitcard {
+    animation: visit-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes visit-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/* Responsive Caregiver Sidebar -> Mobile Navigation */
+@media (max-width: 760px) {
+  div:has(> aside[aria-label='Caregiver navigation']) {
+    flex-direction: column;
+  }
+  aside[aria-label='Caregiver navigation'] {
+    width: 100% !important;
+    padding: 12px !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--color-border) !important;
+  }
+  aside[aria-label='Caregiver navigation'] nav {
+    display: flex !important;
+    overflow-x: auto;
+    gap: 6px;
+  }
+  aside[aria-label='Caregiver navigation'] > div:last-child {
+    display: none !important;
+  }
+}
+
+/* Patient Accessibility Overrides */
+.visitpage[data-large-text='true'] {
+  font-size: 1.22rem;
+}
+
+.visitpage[data-high-contrast='true'] {
+  background: #ffffff;
+  color: #0b0d0c;
+}
+
+.visitpage[data-high-contrast='true'] .visitcard,
+.visitpage[data-high-contrast='true'] button,
+.visitpage[data-high-contrast='true'] .visitlink {
+  border-color: #0b0d0c;
+}
+
+.visitpage[data-reduced-motion='true'] .visitcard,
+.visitpage[data-reduced-motion='true'] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Caregiver Night Mode overrides for Everyday Care */
+[data-caregiver-theme='night'] .careboard h1 {
+  color: var(--color-accent);
+}
+
+[data-caregiver-theme='night'] .careform,
+[data-caregiver-theme='night'] .visitcard {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+[data-caregiver-theme='night'] .careboard button {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+}
+
+[data-caregiver-theme='night'] .careboard button[aria-pressed='true'],
+[data-caregiver-theme='night'] .careform button[type='submit'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #111315;
+}

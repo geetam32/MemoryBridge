@@ -26,6 +26,8 @@ import { GuidedMemoryJourneyPage } from '../features/patient/guided-journey/Guid
 import { MemoryViewerPage } from '../features/patient/memory-viewer/MemoryViewerPage';
 import { VoiceCompanionPage } from '../features/patient/voice-companion/VoiceCompanionPage';
 
+import { EverydayCare } from '../features/everyday/EverydayCare';
+
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
@@ -39,6 +41,7 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Navigate to="/caregiver/dashboard" replace /> },
+      { path: 'everyday', element: <EverydayCare /> },
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'patient', element: <PatientProfilePage /> },
       { path: 'family', element: <FamilyManagementPage /> },

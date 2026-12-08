@@ -42,7 +42,7 @@ export function Card({
       style={{
         background: toneMap[resolvedTone],
         borderRadius: 'var(--radius-lg)',
-        border: '1px solid rgba(213, 216, 226, 0.7)',
+        border: '1px solid var(--color-border)',
         boxShadow: 'var(--shadow-md)',
         padding: padding === 'lg' ? 'var(--space-8)' : 'var(--space-6)',
         ...style,

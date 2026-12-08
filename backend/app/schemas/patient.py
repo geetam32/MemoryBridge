@@ -5,6 +5,11 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class AccessibilityPreferences(BaseModel):
+    stage: Literal["unsure", "early", "middle", "late"] = "unsure"
+    stop_signal: str = Field(default="", max_length=300)
+    pinned_choice: Literal["stories", "music", "objects", "today", "activity"] = "stories"
+    consent_by: Literal["self", "caregiver", "pending"] = "caregiver"
+    allow_cloud_voice: bool = True
     large_text: bool = False
     high_contrast: bool = False
     reduced_motion: bool = False

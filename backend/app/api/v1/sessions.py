@@ -148,6 +148,11 @@ def get_session(
     sb = get_supabase_admin()
     patient_res = sb.table("patients").select("id, display_name, preferred_language, accessibility_preferences").eq("id", session_row["patient_id"]).limit(1).execute()
     acts_res = sb.table("session_activities").select("*").eq("session_id", session_id).order("created_at", desc=True).limit(50).execute()
+    if patient_res.data:
+        prefs = patient_res.data[0].get("accessibility_preferences") or {}
+        patient_res.data[0]["accessibility_preferences"] = {
+            k: prefs[k] for k in ("large_text", "reduced_motion", "high_contrast", "pinned_choice") if k in prefs
+        }
     safe_session = {k: v for k, v in session_row.items() if k != "access_token_hash"}
     return {
         "session": safe_session,

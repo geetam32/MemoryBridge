@@ -69,9 +69,13 @@ export function InsightsPage() {
 
   const metrics = insightsQuery.data?.metrics;
   const observations = insightsQuery.data?.observations ?? [];
-  const trends = metrics?.trends ?? [];
   const categoriesUsed = metrics?.categories_used ?? [];
   const recs = recsQuery.data ?? [];
+  const trends = [...(metrics?.trends ?? [])].sort((a, b) => {
+    const da = Date.parse(`${a.period} ${new Date().getFullYear()}`);
+    const db = Date.parse(`${b.period} ${new Date().getFullYear()}`);
+    return Number.isNaN(da) || Number.isNaN(db) ? a.period.localeCompare(b.period) : da - db;
+  });
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-6)' }}>

@@ -40,11 +40,16 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> list[str]:
-        return [
+        origins = [
             origin.strip()
             for origin in self.CORS_ORIGINS.split(",")
             if origin.strip() and origin.strip() != "*"
         ]
+        if self.APP_ENV == "development":
+            for dev_origin in ("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174"):
+                if dev_origin not in origins:
+                    origins.append(dev_origin)
+        return origins
 
     @property
     def supabase_issuer(self) -> str:

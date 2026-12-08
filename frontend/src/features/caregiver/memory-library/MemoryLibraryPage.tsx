@@ -68,7 +68,7 @@ export function MemoryLibraryPage() {
   const collectionItemsQuery = useCollectionItemsQuery(activePatientId, selectedCollectionId || null);
 
   const createMemory = useCreateMemoryMutation();
-  const uploadIntent = useUploadIntentMutation(activePatientId);
+  const uploadIntent = useUploadIntentMutation();
   const confirmUpload = useConfirmUploadMutation(activePatientId);
   const organiseMemory = useOrganiseMemoryMutation(activePatientId);
   const deleteMemory = useDeleteMemoryMutation(activePatientId);
@@ -214,10 +214,14 @@ export function MemoryLibraryPage() {
 
       if (runCurator) {
         setUploadProgress('Running AI Memory Curator...');
-        await organiseMemory.mutateAsync({
-          memoryId: created.id,
-          caregiverContext: newCaption.trim() || newStory.trim(),
-        });
+        try {
+          await organiseMemory.mutateAsync({
+            memoryId: created.id,
+            caregiverContext: newCaption.trim() || newStory.trim(),
+          });
+        } catch {
+          // Memory and media are already saved; curator can be run from the review screen.
+        }
       }
 
       setUploadOpen(false);
@@ -692,10 +696,11 @@ export function MemoryLibraryPage() {
             Generate AI Memory Curator suggestions (requires caregiver approval)
           </label>
 
+          {uploadProgress && <AsyncLoadingBlock label={uploadProgress} />}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-            <Button variant="secondary" onClick={() => setUploadOpen(false)}>Cancel</Button>
+            <Button type="button" variant="secondary" disabled={Boolean(uploadProgress)} onClick={() => setUploadOpen(false)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={Boolean(uploadProgress)}>
-              {uploadProgress ? 'Saving...' : 'Save Memory'}
+              <Upload size={16} aria-hidden="true" /> {uploadProgress ? uploadProgress : 'Save Memory'}
             </Button>
           </div>
         </form>

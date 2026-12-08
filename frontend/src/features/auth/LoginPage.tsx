@@ -16,7 +16,8 @@ const loginSchema = z.object({
 });
 
 export function LoginPage() {
-  const { t } = useAppContext();
+  const { t, language } = useAppContext();
+  const te = language === 'te';
   const { signIn, user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -76,7 +77,7 @@ export function LoginPage() {
         <Card padding="lg">
           <h1 style={{ marginTop: 0, fontSize: '1.6rem' }}>{t.signIn}</h1>
           <p style={{ color: 'var(--color-text-secondary)', marginTop: 0 }}>
-            Sign in with your caregiver account.
+            {te ? 'మీ సంరక్షకుల ఖాతాతో సైన్ ఇన్ చేయండి.' : 'Sign in with your caregiver account.'}
           </p>
 
           {status === 'error' ? (
@@ -94,7 +95,7 @@ export function LoginPage() {
           <form onSubmit={handleSubmit} noValidate style={{ display: 'grid', gap: 'var(--space-4)' }}>
             <div>
               <label htmlFor="login-email" style={{ display: 'block', fontWeight: 600, marginBottom: '6px' }}>
-                Email address
+                {te ? 'ఇమెయిల్ చిరునామా' : 'Email address'}
               </label>
               <input
                 id="login-email"
@@ -114,7 +115,7 @@ export function LoginPage() {
 
             <div>
               <label htmlFor="login-password" style={{ display: 'block', fontWeight: 600, marginBottom: '6px' }}>
-                Password
+                {te ? 'పాస్‌వర్డ్' : 'Password'}
               </label>
               <div style={{ position: 'relative' }}>
                 <input
@@ -158,7 +159,7 @@ export function LoginPage() {
           </form>
 
           <p style={{ marginBottom: 0, marginTop: 'var(--space-5)', fontSize: '0.92rem' }}>
-            New caregiver? <Link to="/register">{t.register}</Link>
+            {te ? 'కొత్త సంరక్షకులా?' : 'New caregiver?'} <Link to="/register">{t.register}</Link>
           </p>
         </Card>
       </div>

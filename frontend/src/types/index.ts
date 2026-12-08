@@ -19,6 +19,11 @@ export interface CaregiverProfile {
 }
 
 export interface AccessibilityPreferences {
+  stage?: 'unsure'|'early'|'middle'|'late';
+  pinned_choice?: 'stories'|'music'|'objects'|'today'|'activity';
+  stop_signal?: string;
+  consent_by?: 'self' | 'caregiver' | 'pending';
+  allow_cloud_voice?: boolean;
   large_text: boolean;
   high_contrast: boolean;
   reduced_motion: boolean;

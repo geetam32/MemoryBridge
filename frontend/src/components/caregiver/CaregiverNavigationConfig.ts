@@ -5,6 +5,7 @@ import {
   CheckSquare,
   Clock,
   Film,
+  HeartHandshake,
   Images,
   LayoutDashboard,
   MessageCircleHeart,
@@ -48,6 +49,7 @@ export const CAREGIVER_NAV_GROUPS: CaregiverNavGroup[] = [
   {
     group: 'Care & Support',
     items: [
+      { to: '/caregiver/everyday', label: 'Everyday Care', icon: HeartHandshake },
       { to: '/caregiver/sessions', label: 'Guided Sessions', icon: CalendarClock },
       { to: '/caregiver/companion', label: 'AI Companion', icon: MessageCircleHeart },
       { to: '/caregiver/insights', label: 'Activity Insights', icon: BarChart3 },

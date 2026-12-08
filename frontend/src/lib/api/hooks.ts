@@ -80,7 +80,7 @@ export function useUpdateMemoryMutation(patientId: string | null, memoryId: stri
   });
 }
 
-export function useUploadIntentMutation(_patientId: string | null) {
+export function useUploadIntentMutation() {
   return useMutation({
     mutationFn: (payload: UploadIntentRequest) =>
       apiRequest<UploadIntentResponse>('/api/v1/memories/upload-intent', {

@@ -117,15 +117,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signUp = async (email: string, password: string, displayName: string) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { display_name: displayName },
-      },
+    await apiRequest('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+        password,
+        display_name: displayName,
+      }),
     });
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
-    return { needsEmailConfirmation: !data.session };
+    return { needsEmailConfirmation: false };
   };
 
   const signOut = async () => {

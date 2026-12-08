@@ -155,5 +155,8 @@ def test_new_endpoints_require_authentication():
     assert client.get("/api/v1/patients/p1/sessions").status_code == 401
     assert client.post("/api/v1/videos", json={"patient_id": "p1"}).status_code == 401
     assert client.get("/api/v1/insights/p1").status_code == 401
+    assert client.get("/api/v1/patients/p1/everyday").status_code == 401
+    assert client.post("/api/v1/patients/p1/everyday", json={"kind": "event", "title": "Had tea"}).status_code == 401
+    assert client.get("/api/v1/sessions/s1/everyday").status_code == 401
     assert client.get("/api/v1/notifications").status_code == 401
     assert client.post("/api/v1/conversation/turn", data={"session_id": "s1", "text": "hi"}).status_code == 401

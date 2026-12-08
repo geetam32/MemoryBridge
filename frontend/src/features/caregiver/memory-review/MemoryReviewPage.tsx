@@ -44,7 +44,7 @@ export function MemoryReviewPage() {
   const unpublishMemory = useUnpublishMemoryMutation(activePatientId, id || undefined);
   const reviewSuggestion = useReviewSuggestionMutation(activePatientId, id || undefined);
   const bulkReview = useBulkReviewSuggestionsMutation(activePatientId, id || undefined);
-  const uploadIntent = useUploadIntentMutation(activePatientId);
+  const uploadIntent = useUploadIntentMutation();
   const confirmUpload = useConfirmUploadMutation(activePatientId);
   const deleteMedia = useDeleteMediaMutation(activePatientId, id || null);
 

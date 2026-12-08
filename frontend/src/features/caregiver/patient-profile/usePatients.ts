@@ -24,8 +24,11 @@ export function useCreatePatientMutation() {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: PATIENTS_QUERY_KEY });
+    onSuccess: async (updated) => {
+      queryClient.setQueryData<ApiPatient[]>(PATIENTS_QUERY_KEY, (prev) =>
+        prev ? prev.map((p) => (p.id === updated.id ? updated : p)) : [updated],
+      );
+      await queryClient.invalidateQueries({ queryKey: PATIENTS_QUERY_KEY });
     },
   });
 }
@@ -39,8 +42,11 @@ export function useUpdatePatientMutation() {
         method: 'PATCH',
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: PATIENTS_QUERY_KEY });
+    onSuccess: async (updated) => {
+      queryClient.setQueryData<ApiPatient[]>(PATIENTS_QUERY_KEY, (prev) =>
+        prev ? prev.map((p) => (p.id === updated.id ? updated : p)) : [updated],
+      );
+      await queryClient.invalidateQueries({ queryKey: PATIENTS_QUERY_KEY });
     },
   });
 }
