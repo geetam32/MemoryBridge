@@ -5,6 +5,7 @@ import { useAuth } from '../../features/auth/useAuth';
 import { usePatientsQuery } from '../../features/caregiver/patient-profile/usePatients';
 import { Button } from '../ui/Button';
 import { LanguageToggle } from '../ui/LanguageToggle';
+import { CaregiverThemeToggle } from './CaregiverThemeToggle';
 
 interface CaregiverHeaderProps {
   onOpenMobileMenu: () => void;
@@ -111,6 +112,8 @@ export function CaregiverHeader({ onOpenMobileMenu, unresolvedAlertsCount }: Car
         <div className="cg-desktop-only">
           <LanguageToggle />
         </div>
+
+        <CaregiverThemeToggle />
 
         <Link to="/caregiver/settings" className="cg-desktop-only" aria-label="Settings">
           <Button variant="secondary" size="sm">
