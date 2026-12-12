@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -70,6 +72,10 @@ class _FakeQuery:
     def eq(self, col, val):
         self._filters.append(("eq", col, val))
         return self
+
+    def is_(self, column, value):
+        assert value == "null"
+        return self.eq(column, None)
 
     def in_(self, col, vals):
         self._filters.append(("in", col, set(vals)))
@@ -155,13 +161,17 @@ def _seed_lakshmi_fixture():
                 "display_name": "Lakshmi",
                 "preferred_language": "te",
                 "speech_cloud_consent": True,
+                "speech_consent_updated_at": datetime.now(timezone.utc).isoformat(),
             }
         ],
+        "caregiver_patient_access": [{"patient_id": patient_id, "caregiver_id": "caregiver-1", "status": "active"}],
         "reminiscence_sessions": [
             {
                 "id": session_id,
                 "patient_id": patient_id,
                 "status": "active",
+                "created_by": "caregiver-1",
+                "started_at": datetime.now(timezone.utc).isoformat(),
                 "access_token_hash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",  # sha256("admin")
             }
         ],
@@ -313,9 +323,9 @@ def test_telugu_voice_companion_full_flows(tmp_path: Path, monkeypatch):
         assert miss_data["audio_status"] == "ready"
         assert miss_data["audio_source"] == "synthesized_tts"
 
-        # 5. Ambiguous person question ("Who is that?") -> uses group caption & caches TTS
+        # 5. Approved person reply is synthesized and cached
         with (
-            patch("app.providers.speech.SpeechProvider._transcribe_azure", return_value=("Who is that?", "azure", "azure-stt-te-IN", 40)),
+            patch("app.providers.speech.SpeechProvider._transcribe_azure", return_value=("Who is pictured?", "azure", "azure-stt-te-IN", 40)),
             patch("app.providers.speech.SpeechProvider._synthesize_azure", return_value=(b"ID3groupmp3", "audio/mpeg", "te-IN-ShrutiNeural", 55)),
         ):
             r_amb = client.post(
@@ -382,3 +392,12 @@ def test_telugu_voice_companion_full_flows(tmp_path: Path, monkeypatch):
         )
         assert r_no_consent.status_code == 403
         assert r_no_consent.json()["error"]["code"] == "SPEECH_CONSENT_REQUIRED"
+
+
+        tap_url = f"/api/v1/sessions/{session_id}/memories/{memory_id}/companion/tap?token=admin"
+        with patch("app.providers.speech.speech_provider.synthesize") as synthesize:
+            withdrawn = client.post(tap_url, json={"question_id": "who_is_pictured", "language": "te"})
+            assert withdrawn.json()["audio_status"] == "consent_required"
+            db["memories"][0]["approval_status"] = "rejected"
+            assert client.post(tap_url, json={"question_id": "who_is_pictured"}).status_code == 404
+            synthesize.assert_not_called()

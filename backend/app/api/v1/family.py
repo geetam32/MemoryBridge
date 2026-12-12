@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user, require_patient_access
-from app.api.v1.sessions import authorize_session_access
+from app.api.v1.sessions import authorize_session_access, session_collection_memory_ids
 from app.core.errors import AppError
 from app.core.security import AuthenticatedUser
 from app.repositories.patient_repository import get_supabase_admin
@@ -53,8 +53,12 @@ class HelpRequestUpdate(BaseModel):
     status: str = Field(pattern="^(open|acknowledged|resolved)$")
 
 
-def _sign_asset(sb: Any, bucket: str | None, path: str | None) -> str | None:
-    if not bucket or not path:
+def _sign_asset(sb: Any, patient_id: str, bucket: str | None, path: str | None) -> str | None:
+    if bucket not in {"memory-originals", "memory-thumbnails", "voice-recordings"} or not path:
+        return None
+    parts = path.split("/")
+    if (len(parts) < 4 or parts[:3] != ["patient", patient_id, "family"]
+            or any(part in {"", ".", ".."} for part in parts) or any(c in path for c in ("\\", "%", "?", "#"))):
         return None
     try:
         res = sb.storage.from_(bucket).create_signed_url(path, 900)
@@ -86,8 +90,8 @@ def list_family_members_caregiver(
     return [
         {
             **row,
-            "photo_url": _sign_asset(sb, row.get("photo_bucket"), row.get("photo_path")),
-            "voice_url": _sign_asset(sb, row.get("voice_bucket"), row.get("voice_path")),
+            "photo_url": _sign_asset(sb, patient_id, row.get("photo_bucket"), row.get("photo_path")),
+            "voice_url": _sign_asset(sb, patient_id, row.get("voice_bucket"), row.get("voice_path")),
         }
         for row in rows
     ]
@@ -122,8 +126,8 @@ def create_family_member(
     created = res.data[0]
     return {
         **created,
-        "photo_url": _sign_asset(sb, created.get("photo_bucket"), created.get("photo_path")),
-        "voice_url": _sign_asset(sb, created.get("voice_bucket"), created.get("voice_path")),
+        "photo_url": _sign_asset(sb, patient_id, created.get("photo_bucket"), created.get("photo_path")),
+        "voice_url": _sign_asset(sb, patient_id, created.get("voice_bucket"), created.get("voice_path")),
     }
 
 
@@ -150,8 +154,8 @@ def update_family_member(
     updated = res.data[0]
     return {
         **updated,
-        "photo_url": _sign_asset(sb, updated.get("photo_bucket"), updated.get("photo_path")),
-        "voice_url": _sign_asset(sb, updated.get("voice_bucket"), updated.get("voice_path")),
+        "photo_url": _sign_asset(sb, patient_id, updated.get("photo_bucket"), updated.get("photo_path")),
+        "voice_url": _sign_asset(sb, patient_id, updated.get("voice_bucket"), updated.get("voice_path")),
     }
 
 
@@ -197,15 +201,14 @@ def get_patient_session_family(
         logger.warning("session family_members query failed: %s", type(exc).__name__)
         rows = []
 
-    mem_res = (
-        sb.table("memories")
-        .select("id, title, people_notes, caption, story_text")
-        .eq("patient_id", patient_id)
-        .eq("approval_status", "approved")
-        .limit(50)
-        .execute()
-    )
-    approved_memories = mem_res.data or []
+    scope = session_collection_memory_ids(sb, session_row)
+    approved_memories = []
+    if scope != set():
+        query = (sb.table("memories").select("id,title,people_notes,caption,story_text")
+                 .eq("patient_id", patient_id).eq("approval_status", "approved"))
+        if scope is not None:
+            query = query.in_("id", sorted(scope))
+        approved_memories = query.limit(50).execute().data or []
 
     members = []
     for row in rows:
@@ -230,8 +233,8 @@ def get_patient_session_family(
                 "preferred_name": row["preferred_name"],
                 "relationship": row["relationship"],
                 "introduction": row.get("introduction") or "",
-                "photo_url": _sign_asset(sb, row.get("photo_bucket"), row.get("photo_path")),
-                "voice_url": _sign_asset(sb, row.get("voice_bucket"), row.get("voice_path")),
+                "photo_url": _sign_asset(sb, patient_id, row.get("photo_bucket"), row.get("photo_path")),
+                "voice_url": _sign_asset(sb, patient_id, row.get("voice_bucket"), row.get("voice_path")),
                 "contact_phone": row.get("contact_phone"),
                 "contact_label": row.get("contact_label"),
                 "related_memories": related[:5],

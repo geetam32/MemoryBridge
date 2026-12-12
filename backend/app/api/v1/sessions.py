@@ -3,17 +3,16 @@ from __future__ import annotations
 import hashlib
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, status
 from pydantic import BaseModel, Field
 
-from app.api.deps import get_current_user, get_memory_repository, get_patient_repository, require_patient_access
+from app.api.deps import get_current_user, get_patient_repository, require_patient_access
 from app.api.v1.videos import _extract_source_memory_ids, are_source_memories_approved
 from app.core.errors import AppError
 from app.core.security import AuthenticatedUser, verify_supabase_token
-from app.repositories.memory_repository import MemoryRepository
 from app.repositories.patient_repository import PatientRepository, get_supabase_admin
 
 router = APIRouter(tags=["sessions"])
@@ -46,17 +45,22 @@ class ObservationCreate(BaseModel):
     note: str = Field(min_length=1, max_length=2000)
 
 
+PATIENT_SESSION_LIFETIME = timedelta(hours=24)
+
+
 def authorize_session_access(
     *,
     session_id: str,
     authorization: str | None = None,
     x_session_token: str | None = None,
     token_query: str | None = None,
+    require_active: bool = True,
 ) -> dict[str, Any]:
-    """Verify either an authenticated caregiver with patient access OR a valid patient session token."""
-    raw_session_token = x_session_token or token_query
-    has_bearer = bool(authorization and authorization.lower().startswith("bearer "))
-    if not raw_session_token and not has_bearer:
+    """Authorize a patient credential or an independently authorized caregiver."""
+    if x_session_token is not None and token_query is not None and x_session_token != token_query:
+        raise AppError(400, "CONFLICTING_CREDENTIALS", "Session credentials conflict.")
+    raw_session_token = x_session_token if x_session_token is not None else token_query
+    if raw_session_token is None and not authorization:
         raise AppError(401, "UNAUTHENTICATED", "Valid caregiver login or session token is required.")
 
     try:
@@ -66,26 +70,48 @@ def authorize_session_access(
 
     sb = get_supabase_admin()
     res = sb.table("reminiscence_sessions").select("*").eq("id", session_id).limit(1).execute()
-    if not res.data:
+    if not res.data or not res.data[0].get("patient_id"):
         raise AppError(404, "SESSION_NOT_FOUND", "Reminiscence session not found.")
     session_row = res.data[0]
 
-    # 1. Check patient session token first if provided
-    if raw_session_token:
-        if _hash_token(raw_session_token) == session_row.get("access_token_hash"):
-            return session_row
-        raise AppError(401, "INVALID_SESSION_TOKEN", "Session access token is invalid.")
+    if raw_session_token is not None:
+        token_hash = session_row.get("access_token_hash") or ""
+        if not raw_session_token or not secrets.compare_digest(_hash_token(raw_session_token), token_hash):
+            raise AppError(401, "INVALID_SESSION_TOKEN", "Session access token is invalid.")
+        if session_row.get("status") != "active" or session_row.get("ended_at") is not None:
+            raise AppError(403, "SESSION_INACTIVE", "This visit is no longer active.")
+        try:
+            started = datetime.fromisoformat(session_row.get("started_at") or "")
+            now = datetime.now(timezone.utc)
+            valid_window = started.tzinfo is not None and timedelta(0) <= now - started < PATIENT_SESSION_LIFETIME
+        except (TypeError, ValueError, OverflowError):
+            valid_window = False
+        if not valid_window:
+            raise AppError(403, "SESSION_EXPIRED", "This visit has expired.")
+        issuer = session_row.get("created_by")
+        if not issuer or not PatientRepository(sb).get_active_access(issuer, session_row["patient_id"]):
+            raise AppError(403, "SESSION_REVOKED", "This visit is no longer available.")
 
-    # 2. Fall back to caregiver Bearer JWT + patient access check
-    if authorization and authorization.lower().startswith("bearer "):
-        jwt_token = authorization.split(" ", 1)[1].strip()
-        user = verify_supabase_token(jwt_token)
-        access = PatientRepository().get_active_access(user.id, session_row["patient_id"])
-        if not access:
+    # Existing signed-in previews send both credentials. Each must independently pass.
+    if authorization is not None:
+        scheme, _, jwt_token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not jwt_token.strip():
+            raise AppError(401, "UNAUTHENTICATED", "Valid caregiver login is required.")
+        user = verify_supabase_token(jwt_token.strip())
+        if not PatientRepository(sb).get_active_access(user.id, session_row["patient_id"]):
             raise AppError(403, "FORBIDDEN_PATIENT", "You do not have access to this patient's session.")
-        return session_row
+        if require_active and (session_row.get("status") != "active" or session_row.get("ended_at") is not None):
+            raise AppError(403, "SESSION_INACTIVE", "This visit is no longer active.")
+    return session_row
 
-    raise AppError(401, "UNAUTHENTICATED", "Valid caregiver login or session token is required.")
+
+def session_collection_memory_ids(sb: Any, session: dict[str, Any]) -> set[str] | None:
+    collection_id = session.get("collection_id")
+    if not collection_id:
+        return None
+    result = (sb.table("collection_items").select("memory_id")
+              .eq("patient_id", session["patient_id"]).eq("collection_id", collection_id).execute())
+    return {str(item["memory_id"]) for item in result.data or []}
 
 
 @router.post("/sessions", status_code=status.HTTP_201_CREATED)
@@ -98,8 +124,13 @@ def create_session(
     if not access:
         raise AppError(404, "PATIENT_NOT_FOUND", "Patient not found.")
 
-    raw_token = secrets.token_urlsafe(32)
     sb = get_supabase_admin()
+    if payload.collection_id:
+        collection = (sb.table("memory_collections").select("id").eq("id", payload.collection_id)
+                      .eq("patient_id", payload.patient_id).limit(1).execute())
+        if not collection.data:
+            raise AppError(404, "COLLECTION_NOT_FOUND", "Memory collection not found.")
+    raw_token = secrets.token_urlsafe(32)
     row = {
         "patient_id": payload.patient_id,
         "collection_id": payload.collection_id,
@@ -147,7 +178,7 @@ def get_session(
     )
     sb = get_supabase_admin()
     patient_res = sb.table("patients").select("id, display_name, preferred_language, accessibility_preferences").eq("id", session_row["patient_id"]).limit(1).execute()
-    acts_res = sb.table("session_activities").select("*").eq("session_id", session_id).order("created_at", desc=True).limit(50).execute()
+    acts_res = sb.table("session_activities").select("*").eq("session_id", session_id).eq("patient_id", session_row["patient_id"]).order("created_at", desc=True).limit(50).execute()
     if patient_res.data:
         prefs = patient_res.data[0].get("accessibility_preferences") or {}
         patient_res.data[0]["accessibility_preferences"] = {
@@ -169,17 +200,28 @@ def update_session(
     x_session_token: str | None = Header(default=None),
     token: str | None = Query(default=None),
 ):
-    authorize_session_access(
+    patient_credential = x_session_token is not None or token is not None
+    session = authorize_session_access(
         session_id=session_id,
         authorization=authorization,
         x_session_token=x_session_token,
         token_query=token,
+        require_active=False,
     )
+    if session.get("ended_at") is not None or session.get("status") not in {"active", "paused"}:
+        raise AppError(403, "SESSION_INACTIVE", "This visit is no longer active.")
+    if patient_credential and payload.status != "completed":
+        raise AppError(403, "CAREGIVER_REQUIRED", "A caregiver must manage this visit.")
     update_data: dict[str, Any] = {"status": payload.status}
     if payload.status == "completed":
         update_data["ended_at"] = datetime.now(timezone.utc).isoformat()
-    sb = get_supabase_admin()
-    res = sb.table("reminiscence_sessions").update(update_data).eq("id", session_id).execute()
+    query = (get_supabase_admin().table("reminiscence_sessions").update(update_data)
+             .eq("id", session_id).eq("status", session["status"]).is_("ended_at", "null"))
+    if patient_credential:
+        query = query.eq("access_token_hash", session["access_token_hash"])
+    res = query.execute()
+    if not res.data:
+        raise AppError(409, "SESSION_CHANGED", "This visit changed. Please try again.")
     row = res.data[0]
     row.pop("access_token_hash", None)
     return row
@@ -200,6 +242,14 @@ def record_session_activity(
         token_query=token,
     )
     sb = get_supabase_admin()
+    if payload.memory_id:
+        scope = session_collection_memory_ids(sb, session_row)
+        if scope is not None and payload.memory_id not in scope:
+            raise AppError(404, "MEMORY_NOT_FOUND", "Approved memory not found for this session.")
+        match = (sb.table("memories").select("id").eq("id", payload.memory_id)
+                 .eq("patient_id", session_row["patient_id"]).eq("approval_status", "approved").limit(1).execute())
+        if not match.data:
+            raise AppError(404, "MEMORY_NOT_FOUND", "Approved memory not found for this session.")
     res = sb.table("session_activities").insert(
         {
             "session_id": session_id,
@@ -219,7 +269,6 @@ def get_patient_session_memories(
     authorization: str | None = Header(default=None),
     x_session_token: str | None = Header(default=None),
     token: str | None = Query(default=None),
-    memory_repo: MemoryRepository = Depends(get_memory_repository),
 ):
     """Return ONLY caregiver-approved memories & approved AI videos with short-lived signed URLs."""
     session_row = authorize_session_access(
@@ -231,23 +280,21 @@ def get_patient_session_memories(
     patient_id = session_row["patient_id"]
     sb = get_supabase_admin()
 
-    # Fetch only approved memories
-    mem_res = (
-        sb.table("memories")
-        .select("*")
-        .eq("patient_id", patient_id)
-        .eq("approval_status", "approved")
-        .order("event_date", desc=True)
-        .limit(50)
-        .execute()
-    )
-    memories = mem_res.data or []
+    scope = session_collection_memory_ids(sb, session_row)
+    if scope == set():
+        return {"memories": [], "approved_videos": []}
+    query = (sb.table("memories").select("*").eq("patient_id", patient_id)
+             .eq("approval_status", "approved"))
+    if scope is not None:
+        query = query.in_("id", sorted(scope))
+    memories = query.order("event_date", desc=True).limit(50).execute().data or []
     if memories:
         mem_ids = [m["id"] for m in memories]
         media_res = (
             sb.table("memory_media")
             .select("*")
             .in_("memory_id", mem_ids)
+            .eq("patient_id", patient_id)
             .eq("upload_status", "uploaded")
             .order("sort_order")
             .execute()
@@ -286,7 +333,8 @@ def get_patient_session_memories(
     videos = []
     for v in vid_res.data or []:
         source_mem_ids = _extract_source_memory_ids(v)
-        if not are_source_memories_approved(sb, patient_id, source_mem_ids):
+        if (not source_mem_ids or (scope is not None and not set(source_mem_ids) <= scope)
+                or not are_source_memories_approved(sb, patient_id, source_mem_ids)):
             continue
         if v.get("output_bucket") and v.get("output_path"):
             try:
@@ -336,7 +384,9 @@ def get_patient_video_playback(
         raise AppError(403, "VIDEO_NOT_APPROVED", "This film version has not been approved for patient playback.")
 
     source_mem_ids = _extract_source_memory_ids(job)
-    if not are_source_memories_approved(sb, patient_id, source_mem_ids):
+    scope = session_collection_memory_ids(sb, session_row)
+    if (not source_mem_ids or (scope is not None and not set(source_mem_ids) <= scope)
+            or not are_source_memories_approved(sb, patient_id, source_mem_ids)):
         raise AppError(
             403,
             "SOURCE_MEDIA_WITHDRAWN",
@@ -408,15 +458,16 @@ def get_patient_memory_explorer(
     """Patient-friendly, verified-only memory explorer powered by the Knowledge Graph."""
     session_row = authorize_session_access(
         session_id=session_id,
-        token=token or x_session_token,
+        x_session_token=x_session_token,
+        token_query=token,
         authorization=authorization,
     )
     patient_id = session_row["patient_id"]
-    from app.repositories.memory_graph_repository import MemoryGraphRepository
+    from app.services.memory_graph_service import MemoryGraphService
 
-    repo = MemoryGraphRepository()
-    nodes = repo.list_nodes(patient_id, verification_status="verified", limit=400)
-    edges = repo.list_edges(patient_id, verification_status="verified", limit=800)
+    nodes, edges = MemoryGraphService().patient_evidence_graph(
+        patient_id, collection_id=session_row.get("collection_id"),
+    )
     node_by_id = {n["id"]: n for n in nodes}
 
     def _compact(n: dict) -> dict:

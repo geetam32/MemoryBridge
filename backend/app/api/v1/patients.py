@@ -6,6 +6,7 @@ from app.api.deps import (
     require_patient_access,
     require_patient_owner,
 )
+from app.core.errors import AppError
 from app.core.security import AuthenticatedUser
 from app.repositories.patient_repository import get_supabase_admin
 from app.schemas.patient import (
@@ -54,6 +55,8 @@ def update_patient(
     _access: dict = Depends(require_patient_access),
     service: PatientService = Depends(get_patient_service),
 ):
+    if payload.speech_cloud_consent is not None and _access.get("role") != "owner":
+        raise AppError(403, "OWNER_REQUIRED", "Only the patient owner can change speech consent.")
     return service.update_patient(patient_id=patient_id, payload=payload)
 
 

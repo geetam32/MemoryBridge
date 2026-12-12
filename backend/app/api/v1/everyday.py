@@ -122,14 +122,5 @@ def remove_entry(patient_id: str, entry_id: UUID, access: dict = Depends(require
 @router.get("/sessions/{session_id}/everyday")
 def patient_entries(session_id: str, authorization: str | None = Header(default=None),
                     x_session_token: str | None = Header(default=None)):
-    session = authorize_session_access(session_id=session_id, authorization=authorization, x_session_token=x_session_token)
-    if session["status"] != "active":
-        raise AppError(403, "SESSION_INACTIVE", "This visit is no longer active.")
-    try:
-        return (entries().select(COLUMNS).eq("patient_id", session["patient_id"]).in_("kind", ["event", "object"])
-                .order("created_at", desc=True).limit(500).execute().data)
-    except Exception as exc:
-        if "PGRST205" in str(exc) or "everyday_entries" in str(exc):
-            return []
-        raise
-
+    authorize_session_access(session_id=session_id, authorization=authorization, x_session_token=x_session_token)
+    raise AppError(503, "PATIENT_EVERYDAY_UNAVAILABLE", "Patient Everyday Care is not available yet.")

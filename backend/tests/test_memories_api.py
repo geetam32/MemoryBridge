@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import threading
 from uuid import uuid4
+from unittest.mock import Mock
+
 import httpx
 import jwt
 from PIL import Image
@@ -382,6 +384,7 @@ class InMemoryMemoryApiRepo:
 
 @pytest.fixture()
 def api_ctx(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("app.api.v1.memories.MemoryGraphService", Mock())
     monkeypatch.setattr(settings, "SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setattr(settings, "SUPABASE_JWT_SECRET", "test-hs256-secret-key-32-bytes-minimum")
     monkeypatch.setattr(settings, "SUPABASE_ALLOW_HS256_FALLBACK", True)

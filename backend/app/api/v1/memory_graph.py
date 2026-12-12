@@ -420,9 +420,14 @@ def create_guided_session_from_graph(
     collection_id = None
     if payload.node_id:
         detail = service.get_node_detail(user_id=current_user.id, node_id=payload.node_id)
+        if detail["node"].get("patient_id") != payload.patient_id:
+            raise AppError(404, "GRAPH_NODE_NOT_FOUND", "Graph node not found for this patient.")
         approved_mems = [
-            m for m in detail["associated_memories"] if m.get("approval_status") == "approved"
+            m for m in detail["associated_memories"]
+            if m.get("patient_id") == payload.patient_id and m.get("approval_status") == "approved"
         ]
+        if not approved_mems:
+            raise AppError(400, "NO_APPROVED_MEMORIES", "No approved memories found for this entity.")
         if approved_mems:
             col_res = sb.table("memory_collections").insert(
                 {
@@ -457,6 +462,7 @@ def create_guided_session_from_graph(
         }
     ).execute()
     row = session_res.data[0]
+    row.pop("access_token_hash", None)
     row["patient_access_token"] = raw_token
     return row
 

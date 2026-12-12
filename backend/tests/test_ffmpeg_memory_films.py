@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -276,11 +278,14 @@ def test_end_to_end_api_versioning_approval_withdrawal_retry_and_claiming(tmp_pa
             {"id": "gentle_morning", "title": "Gentle Morning Acoustic", "mood": "calm", "is_active": True}
         ],
         "video_jobs": [],
+        "caregiver_patient_access": [{"patient_id": "patient-1", "caregiver_id": "caregiver-1", "status": "active"}],
         "reminiscence_sessions": [
             {
                 "id": "11111111-1111-4111-8111-111111111111",
                 "patient_id": "patient-1",
                 "status": "active",
+                "created_by": "caregiver-1",
+                "started_at": datetime.now(timezone.utc).isoformat(),
                 "access_token_hash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",  # sha256("admin")
             }
         ],
