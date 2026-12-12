@@ -106,3 +106,143 @@ textarea {
     scroll-behavior: auto !important;
   }
 }
+
+/* Adaptive UI Utility Classes (MAIE Personalization Foundation) */
+.ui-density-compact {
+  --adaptive-density-pad: var(--space-3);
+  --adaptive-spacing-scale: 0.85;
+}
+
+.ui-density-spacious {
+  --adaptive-density-pad: var(--space-8);
+  --adaptive-spacing-scale: 1.2;
+}
+
+.ui-touch-comfortable {
+  --adaptive-touch-target: 48px;
+}
+
+.ui-touch-large {
+  --adaptive-touch-target: 56px;
+}
+
+/* Shared Form Primitives */
+.ui-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.ui-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  line-height: 1.4;
+}
+
+.ui-required {
+  color: var(--color-danger-text);
+  font-weight: 700;
+}
+
+.ui-control {
+  width: 100%;
+  min-height: var(--adaptive-touch-target, 44px);
+  padding: 10px 14px;
+  font-size: 0.96rem;
+  line-height: 1.5;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+
+.ui-control::placeholder {
+  color: var(--color-text-muted);
+  opacity: 0.85;
+}
+
+.ui-control:hover:not(:disabled):not([aria-invalid='true']) {
+  border-color: var(--color-accent);
+}
+
+.ui-control:focus-visible {
+  outline: 3px solid var(--color-tangerine);
+  outline-offset: 2px;
+  border-color: var(--color-accent);
+}
+
+.ui-control:disabled {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.ui-control-error,
+.ui-control[aria-invalid='true'] {
+  border-color: var(--color-danger);
+  background: var(--color-surface);
+}
+
+.ui-textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.ui-select {
+  appearance: auto;
+  cursor: pointer;
+}
+
+.ui-help {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.ui-error {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--color-danger-text);
+}
+
+/* Token-aware Skeleton */
+@keyframes uiSkeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ui-skeleton {
+  background-color: var(--color-skeleton-base);
+}
+
+.ui-skeleton-animated {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-skeleton-base) 25%,
+    var(--color-skeleton-highlight) 50%,
+    var(--color-skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: uiSkeletonShimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton-animated {
+    background-image: none;
+    animation: none;
+  }
+}

@@ -15,10 +15,15 @@
 
   --memora-font: 'Noto Sans', 'Noto Sans Telugu', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --memora-scale: 1;
+  --memora-touch-target: 64px;
+  --memora-density-gap: 24px;
+  --memora-card-pad: 28px;
   --memora-card-radius: 22px;
   --memora-btn-radius: 14px;
   --memora-shadow-soft: 0 4px 18px rgba(36, 51, 43, 0.06);
 
+  /* Strict isolation from caregiver night mode or external theme overrides */
+  color-scheme: light;
   font-family: var(--memora-font);
   background-color: var(--memora-bg);
   color: var(--memora-text-primary);
@@ -28,6 +33,25 @@
   flex-direction: column;
   line-height: 1.6;
   overflow-x: hidden;
+}
+
+.memora-patient-shell.memora-density-compact {
+  --memora-density-gap: 16px;
+  --memora-card-pad: 20px;
+}
+
+.memora-patient-shell.memora-density-comfortable {
+  --memora-density-gap: 24px;
+  --memora-card-pad: 28px;
+}
+
+.memora-patient-shell.memora-density-spacious {
+  --memora-density-gap: 32px;
+  --memora-card-pad: 34px;
+}
+
+.memora-patient-shell.memora-touch-large {
+  --memora-touch-target: 72px;
 }
 
 .memora-patient-shell.memora-scale-large {
@@ -326,4 +350,10 @@
   .memora-orb-speaking {
     animation: none !important;
   }
+}
+
+/* Patient-facing views avoid distracting shimmer animations */
+.memora-patient-shell .ui-skeleton {
+  background: var(--memora-secondary);
+  animation: none !important;
 }

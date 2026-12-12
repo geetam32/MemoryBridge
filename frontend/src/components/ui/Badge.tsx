@@ -10,7 +10,7 @@ interface BadgeProps {
 }
 
 const badgeTones: Record<BadgeTone, React.CSSProperties> = {
-  lavender: { background: 'var(--color-soft-lavender)', color: '#322673' },
+  lavender: { background: 'var(--color-soft-lavender)', color: 'var(--color-text-primary)' },
   cyan: { background: 'var(--color-pastel-cyan)', color: 'var(--color-info-text)' },
   mint: { background: 'var(--color-mint)', color: 'var(--color-success-text)' },
   peach: { background: 'var(--color-light-peach)', color: 'var(--color-warning-text)' },

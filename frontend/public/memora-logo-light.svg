@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 56" width="220" height="56" fill="none" role="img" aria-label="Memora">
+  <rect x="4" y="6" width="44" height="44" rx="12" fill="#855221" />
+  <path
+    d="M13.5 34.5C13.5 25.4 19.1 19.2 26 19.2C32.9 19.2 38.5 25.4 38.5 34.5"
+    stroke="#FFF9EF"
+    stroke-width="3.4"
+    stroke-linecap="round"
+  />
+  <path
+    d="M18.6 36.8C18.6 30.6 21.9 26.6 26 26.6C30.1 26.6 33.4 30.6 33.4 36.8"
+    stroke="#EAD2A8"
+    stroke-width="3"
+    stroke-linecap="round"
+  />
+  <circle cx="26" cy="36" r="3.3" fill="#FFF9EF" />
+  <path d="M14.5 40.5H37.5" stroke="#EAD2A8" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round" />
+  <text
+    x="60"
+    y="36"
+    fill="#382C20"
+    font-family="Fraunces, Georgia, serif"
+    font-size="28"
+    font-weight="700"
+    letter-spacing="-0.02em"
+  >
+    Memora
+  </text>
+</svg>
