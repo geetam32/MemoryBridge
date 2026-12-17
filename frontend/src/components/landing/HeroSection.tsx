@@ -12,7 +12,10 @@ export function HeroSection() {
     <section id="top" className="lp-hero" aria-labelledby="lp-hero-heading">
       <div className="lp-container lp-hero-grid">
         <div className="lp-hero-copy">
-          <p className="lp-eyebrow">{t.hero.eyebrow}</p>
+          <p className="lp-hero-pill">
+            <span className="lp-hero-pill-dot" aria-hidden="true" />
+            {t.hero.eyebrow}
+          </p>
           <h1 id="lp-hero-heading" className="lp-hero-headline">
             {t.hero.headline}
           </h1>

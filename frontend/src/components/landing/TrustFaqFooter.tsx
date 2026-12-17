@@ -39,7 +39,7 @@ export function TrustFaqFooter() {
       <section id="about" className="lp-section" aria-labelledby="lp-trust-heading">
         <div className="lp-container">
           <div className="lp-section-header">
-            <p className="lp-eyebrow">{t.trust.eyebrow}</p>
+            <p className="lp-section-kicker">{t.trust.eyebrow}</p>
             <h2 id="lp-trust-heading" className="lp-section-title">
               {t.trust.title}
             </h2>
@@ -50,7 +50,9 @@ export function TrustFaqFooter() {
             {t.trust.principles.map((principle) => (
               <article key={principle.title} className="lp-trust-card">
                 <div className="lp-trust-head">
-                  <h3 className="lp-feature-title">{principle.title}</h3>
+                  <h3 className="lp-bento-title" style={{ marginBottom: 0 }}>
+                    {principle.title}
+                  </h3>
                   <span
                     className={
                       principle.status === 'implemented'
@@ -61,7 +63,7 @@ export function TrustFaqFooter() {
                     {t.preview.statusLabels[principle.status]}
                   </span>
                 </div>
-                <p className="lp-feature-desc">{principle.description}</p>
+                <p className="lp-bento-desc">{principle.description}</p>
               </article>
             ))}
           </div>
@@ -70,9 +72,9 @@ export function TrustFaqFooter() {
 
       {/* Accessible FAQ Accordion */}
       <section className="lp-section lp-section--warm" aria-labelledby="lp-faq-heading">
-        <div className="lp-container">
-          <div className="lp-section-header">
-            <p className="lp-eyebrow">{t.faq.eyebrow}</p>
+        <div className="lp-container lp-faq-layout">
+          <div className="lp-how-sticky">
+            <p className="lp-section-kicker">{t.faq.eyebrow}</p>
             <h2 id="lp-faq-heading" className="lp-section-title">
               {t.faq.title}
             </h2>

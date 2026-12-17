@@ -70,22 +70,24 @@ export function InteractivePreviewSection() {
   return (
     <section
       id="preview"
-      className="lp-section lp-preview-section"
+      className="lp-section lp-section--linen"
       aria-labelledby="lp-preview-heading"
     >
       <div className="lp-container">
-        <div className="lp-section-header lp-preview-header">
-          <div className="lp-preview-eyebrow-row">
-            <span className="lp-eyebrow">{t.preview.eyebrow}</span>
-            <Badge tone="cyan">{t.preview.demoBadge}</Badge>
+        <div className="lp-preview-top">
+          <div className="lp-section-header">
+            <div className="lp-preview-eyebrow-row">
+              <span className="lp-section-kicker" style={{ marginBottom: 0 }}>
+                {t.preview.eyebrow}
+              </span>
+              <Badge tone="cyan">{t.preview.demoBadge}</Badge>
+            </div>
+            <h2 id="lp-preview-heading" className="lp-section-title">
+              {t.preview.title}
+            </h2>
+            <p className="lp-section-subtitle">{t.preview.subtitle}</p>
           </div>
-          <h2 id="lp-preview-heading" className="lp-section-title">
-            {t.preview.title}
-          </h2>
-          <p className="lp-section-subtitle">{t.preview.subtitle}</p>
-        </div>
 
-        <div className="lp-preview-shell">
           <div
             className="lp-preview-tablist"
             role="tablist"
@@ -111,6 +113,9 @@ export function InteractivePreviewSection() {
               );
             })}
           </div>
+        </div>
+
+        <div className="lp-preview-shell">
 
           {/* Panel 1: Patient Experience */}
           <div

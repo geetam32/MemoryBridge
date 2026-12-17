@@ -15,26 +15,37 @@ export function FeatureShowcaseSection() {
     <section id="features" className="lp-section" aria-labelledby="lp-features-heading">
       <div className="lp-container">
         <div className="lp-section-header">
-          <p className="lp-eyebrow">{t.features.eyebrow}</p>
+          <p className="lp-section-kicker">{t.features.eyebrow}</p>
           <h2 id="lp-features-heading" className="lp-section-title">
             {t.features.title}
           </h2>
           <p className="lp-section-subtitle">{t.features.subtitle}</p>
         </div>
 
-        <div className="lp-features-grid">
-          {t.features.items.map((item) => (
-            <article key={item.id} className="lp-feature-card">
-              <div className="lp-feature-card-top">
-                <span className="lp-feature-tag">{item.tag}</span>
-                <span className={statusClass(item.status)}>
-                  {t.preview.statusLabels[item.status]}
-                </span>
-              </div>
-              <h3 className="lp-feature-title">{item.title}</h3>
-              <p className="lp-feature-desc">{item.description}</p>
-            </article>
-          ))}
+        <div className="lp-bento-grid">
+          {t.features.items.map((item, index) => {
+            const cardModifier =
+              index === 0
+                ? ' lp-bento-card--lead'
+                : index === 3
+                  ? ' lp-bento-card--forest'
+                  : '';
+
+            return (
+              <article key={item.id} className={`lp-bento-card${cardModifier}`}>
+                <div className="lp-bento-top">
+                  <span className="lp-bento-tag">{item.tag}</span>
+                  <span className={statusClass(item.status)}>
+                    {t.preview.statusLabels[item.status]}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="lp-bento-title">{item.title}</h3>
+                  <p className="lp-bento-desc">{item.description}</p>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>
