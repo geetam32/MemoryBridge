@@ -25,18 +25,28 @@ Per `.agents/rules/memora.md` Section 5:
 
 ---
 
-## 3. Planned Assets for Public Landing & Experience Showcase (Future Tasks)
+## 3. Completed Landing & Showcase Illustrations (Task 3)
+
+All Task 3 illustrations are **100% original Memora vector SVGs** authored directly in React/TSX using the Refined Golden Memories palette (`#FFF9EF`, `#F3E5CC`, `#EAD2A8`, `#855221`, `#382C20`, `#1F4E3D`), with **zero real patient media**, **zero decorative AI brain iconography**, **zero continuous animations**, and **zero paid external generations**.
+
+| Component | File | Exported Signature | ViewBox & Dimensions | Accessibility & CLS Attributes |
+| :--- | :--- | :--- | :--- | :--- |
+| `HeroMemoryAlbumSvg` | `frontend/src/components/landing/illustrations/HeroMemoryAlbumSvg.tsx` | `HeroMemoryAlbumSvg({ className }: { className?: string })` | `0 0 560 440` (`560×440`) | `aria-hidden="true"`, explicit `width` & `height` to prevent CLS, abstract sunlit album + audio-wave + botanical sprig (no faces). |
+| `MemoryContinuitySvg` | `frontend/src/components/landing/illustrations/MemoryContinuitySvg.tsx` | `MemoryContinuitySvg({ activeStage = 0, className }: { activeStage?: number; className?: string })` | `0 0 880 240` (`880×240`) | `aria-hidden="true"` (paired with adjacent descriptive copy), explicit `width` & `height`, 5-stage bridge highlighting `activeStage` (`0..4`). |
+| `ArchitectureDiagramSvg` | `frontend/src/components/landing/illustrations/ArchitectureDiagramSvg.tsx` | `ArchitectureDiagramSvg({ className }: { className?: string })` | `0 0 840 480` (`840×480`) | `aria-hidden="true"`, explicit `width` & `height`, architectural schematic of ICO, Personal Memory System, Memory Knowledge Graph, MAIE, Personalization Engine, and Patient Companion. |
+| `InteractionModesSvg` | `frontend/src/components/landing/illustrations/InteractionModesSvg.tsx` | `InteractionModesSvg({ mode, className }: { mode: 'independent' \| 'ai_guided' \| 'together' \| 'caregiver_operated'; className?: string })` | `0 0 400 260` (`400×260`) | `aria-hidden="true"`, explicit `width` & `height`, minimalist schematic previews for all 4 adaptive patient modes. |
+
+---
+
+## 4. Remaining Planned Assets (Future Tasks)
 
 | Asset ID | Target Context | Style & Palette | Format & Performance Constraints |
 | :--- | :--- | :--- | :--- |
-| **Hero Memory Album Vignette** | Public Landing (`/`) Hero | Warm Golden Memories (`#FFF9EF`, `#F3E5CC`, `#855221`, `#1F4E3D` accent leaf) showing a stylized open album frame + gentle audio wave | Inline/static SVG or optimized WebP (`< 80 kB`), explicit `width`/`height` to prevent CLS (`< 0.1`) |
-| **Caregiver & Patient Dual-Bridge Diagram** | Landing "How Memora Works" section | Clean architectural SVG illustrating Caregiver Approval Gate -> Patient Experience | Vector SVG (`aria-hidden="true"` with adjacent descriptive copy) |
-| **4 Interaction Mode Previews** | Landing / Caregiver Help | Minimalist UI schematic cards for Independent, AI-Guided, Memora Together, and Caregiver-Operated | Vector SVG schematics (no tiny unreadable screenshots) |
 | **Empty State & Calm Break Spot Illustrations** | `EmptyState.tsx`, `ComfortMode.tsx` | Soft sunlit horizon / warm tea-cup / botanical sprig line art in `#855221` & `#EAD2A8` | Lightweight `< 4 kB` inline SVGs |
 
 ---
 
-## 4. Optional Juice Design Reference Workflow (Requires Explicit Approval)
+## 5. Optional Juice Design Reference Workflow (Requires Explicit Approval)
 
 If the user explicitly approves a Juice (`tryjuice.ai`, model `juice-latest`) design exploration for the public landing page in a future task:
 1. Send **only** synthetic, brand-safe copy and Golden Memories token constraints.
