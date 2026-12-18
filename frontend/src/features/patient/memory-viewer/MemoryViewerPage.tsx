@@ -12,8 +12,8 @@ import {
   Users,
   Volume2,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
 import { MemoryVideoPlayer } from '../../../components/patient/memories/MemoryVideoPlayer';
 import { usePatientContext } from '../../../components/patient/PatientContext';
@@ -24,6 +24,20 @@ import {
 } from '../../../components/patient/shared/PatientStates';
 import { apiRequest } from '../../../lib/api/client';
 import type { MemoryRead } from '../../caregiver/memory-library/memoryTypes';
+
+const TOPIC_ALIASES: Record<string, string[]> = {
+  wedding: ['wedding', 'marriage', 'marigold', 'turmeric'],
+  temple: ['temple', 'darshan'],
+  diwali: ['diwali', 'deepavali', 'rangoli', 'diyas'],
+  sankranti: ['sankranti', 'kite', 'kites'],
+  graduation: ['graduation', 'college', 'degree'],
+  retirement: ['retirement', 'railway'],
+  jasmine: ['jasmine', 'flower', 'garland'],
+  music: ['music', 'veena', 'radio', 'song', 'songs'],
+  coffee: ['coffee', 'breakfast', 'dosa', 'pesarattu', 'pickle', 'avakaya', 'food'],
+  train: ['train', 'ferry', 'tirupati', 'rajahmundry', 'godavari'],
+  garden: ['garden', 'park', 'walk', 'banyan'],
+};
 
 interface PatientMemoriesPayload {
   memories: MemoryRead[];
@@ -39,19 +53,38 @@ interface PatientMemoriesPayload {
 export function MemoryViewerPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const token = searchParams.get('token') || '';
   const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
 
-  const { t, language, preferences, registerCleanup } = usePatientContext();
+  const categoryParam = searchParams.get('category') || '';
+  const personParam = searchParams.get('person') || '';
+  const topicParam = searchParams.get('topic') || '';
+  const dateParam = searchParams.get('date') || '';
+  const memoryIdParam = searchParams.get('memoryId') || '';
+  const autoplayParam = searchParams.get('autoplay') || '';
+  const videoIdParam = searchParams.get('videoId') || '';
+  const hasFilter = Boolean(categoryParam || personParam || topicParam || dateParam);
+
+  const {
+    t,
+    language,
+    preferences,
+    registerCleanup,
+    setVoiceContext,
+    registerVoiceActionHandler,
+  } = usePatientContext();
 
   const [index, setIndex] = useState(0);
   const [slideIndex, setSlideIndex] = useState(0);
   const [slideshowPlaying, setSlideshowPlaying] = useState(false);
   const [activeVideo, setActiveVideo] = useState<{
+    id?: string;
     src: string;
     title: string;
     originType: 'ai_recreation' | 'original_recording';
     captionText?: string;
+    autoPlay?: boolean;
   } | null>(null);
   const [narrating, setNarrating] = useState(false);
   const [narrationLoading, setNarrationLoading] = useState(false);
@@ -59,6 +92,7 @@ export function MemoryViewerPage() {
   const [imageError, setImageError] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const handledAutoplayKeyRef = useRef<string | null>(null);
 
   const stopNarration = () => {
     if (audioRef.current) {
@@ -94,8 +128,84 @@ export function MemoryViewerPage() {
     enabled: Boolean(sessionId),
   });
 
-  const memories = query.data?.memories ?? [];
+  const allMemories = query.data?.memories ?? [];
   const videos = query.data?.approved_videos ?? [];
+  const connectionsByMemory = explorerQuery.data?.connections_by_memory;
+
+  const memories = useMemo(() => {
+    let list = allMemories;
+    if (categoryParam && !topicParam) {
+      list = list.filter((m) => m.category === categoryParam);
+    }
+    if (personParam) {
+      const pLow = personParam.trim().toLowerCase();
+      const firstToken = pLow.split(/\s+/)[0] || pLow;
+      list = list.filter((m) => {
+        const hay = [m.people_notes, m.group_caption, m.title, m.caption, m.story_text]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (hay.includes(pLow)) return true;
+        if (firstToken.length >= 3 && new RegExp(`\\b${firstToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(hay)) {
+          return true;
+        }
+        const conns = connectionsByMemory?.[m.id] ?? [];
+        return conns.some((c) => c.name.toLowerCase().includes(pLow) || (firstToken.length >= 3 && c.name.toLowerCase().includes(firstToken)));
+      });
+    }
+    if (topicParam) {
+      const tLow = topicParam.trim().toLowerCase();
+      const aliases = TOPIC_ALIASES[tLow] ?? [tLow];
+      list = list.filter((m) => {
+        const hay = [m.title, m.caption, m.story_text, m.category, m.location_text, m.people_notes]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return aliases.some((a) => hay.includes(a));
+      });
+    }
+    if (dateParam) {
+      const dLow = dateParam.trim().toLowerCase();
+      list = list.filter((m) => {
+        const ev = (m.event_date || '').toLowerCase();
+        if (/^\d{4}$/.test(dLow)) return ev.startsWith(dLow);
+        if (/^\d{4}s$/.test(dLow)) return ev.startsWith(dLow.slice(0, 3));
+        return [m.title, m.caption, m.story_text, m.event_date].filter(Boolean).join(' ').toLowerCase().includes(dLow);
+      });
+    }
+    return list;
+  }, [allMemories, categoryParam, personParam, topicParam, dateParam, connectionsByMemory]);
+
+  useEffect(() => {
+    if (memoryIdParam && memories.length > 0) {
+      const foundIdx = memories.findIndex((m) => m.id === memoryIdParam);
+      setIndex(foundIdx >= 0 ? foundIdx : 0);
+    } else {
+      setIndex(0);
+    }
+    setSlideIndex(0);
+    setSlideshowPlaying(false);
+  }, [categoryParam, personParam, topicParam, dateParam, memoryIdParam, memories.length]);
+
+  useEffect(() => {
+    if (autoplayParam !== 'video' || videos.length === 0) return;
+    const key = `${autoplayParam}:${videoIdParam}:${videos[0]?.id}`;
+    if (handledAutoplayKeyRef.current === key) return;
+    const match = (videoIdParam ? videos.find((v) => v.id === videoIdParam) : videos[0]) ?? videos[0];
+    if (match?.signed_url) {
+      handledAutoplayKeyRef.current = key;
+      stopNarration();
+      setSlideshowPlaying(false);
+      setActiveVideo({
+        id: match.id,
+        src: match.signed_url,
+        title: match.title,
+        originType: 'ai_recreation',
+        autoPlay: true,
+      });
+    }
+  }, [autoplayParam, videoIdParam, videos]);
+
   const current = memories[index];
   const currentConnections = current ? explorerQuery.data?.connections_by_memory?.[current.id] ?? [] : [];
 
@@ -108,6 +218,28 @@ export function MemoryViewerPage() {
   }, [index]);
 
   const imageSlides = (current?.media ?? []).filter((m) => m.media_type === 'image' && m.signed_url);
+
+  useEffect(() => {
+    setVoiceContext({
+      current_route: 'memory',
+      active_memory_id: current?.id ?? null,
+      active_video_id: activeVideo?.id ?? null,
+      active_filter_category: categoryParam || null,
+      active_filter_person: personParam || null,
+      active_filter_topic: topicParam || null,
+      slide_index: slideIndex,
+      memory_index: index,
+    });
+  }, [
+    setVoiceContext,
+    current?.id,
+    activeVideo?.id,
+    categoryParam,
+    personParam,
+    topicParam,
+    slideIndex,
+    index,
+  ]);
 
   useEffect(() => {
     if (!slideshowPlaying || imageSlides.length <= 1) return;
@@ -135,6 +267,126 @@ export function MemoryViewerPage() {
     }).catch(() => {});
   }, [sessionId, current?.id, tokenQs]);
 
+  const activeSlide = imageSlides[slideIndex] ?? imageSlides[0];
+  const primaryImage = activeSlide;
+  const attachedAudio = current?.media.find((m) => m.media_type === 'audio' && m.signed_url);
+  const attachedVideo = current?.media.find((m) => m.media_type === 'video' && m.signed_url);
+  const linkedGeneratedVideo = current
+    ? videos.find((v) => v.signed_url && v.source_memory_ids?.includes(current.id))
+    : undefined;
+
+  const storyTextForNarration = [current?.title, current?.caption, current?.story_text]
+    .filter(Boolean)
+    .join('. ');
+
+  const playNarrationRef = useRef<(restart?: boolean) => void>(() => {});
+
+  useEffect(() => {
+    return registerVoiceActionHandler((action) => {
+      if (action.action_type === 'stop') {
+        setSlideshowPlaying(false);
+        stopNarration();
+        setActiveVideo(null);
+        return true;
+      }
+      if (action.action_type === 'next') {
+        if (activeVideo) return true;
+        if (slideIndex < imageSlides.length - 1) {
+          setSlideshowPlaying(false);
+          setSlideIndex((s) => Math.min(imageSlides.length - 1, s + 1));
+          return true;
+        }
+        if (index < memories.length - 1) {
+          setIndex((i) => Math.min(memories.length - 1, i + 1));
+        }
+        return true;
+      }
+      if (action.action_type === 'previous') {
+        if (activeVideo) return true;
+        if (slideIndex > 0) {
+          setSlideshowPlaying(false);
+          setSlideIndex((s) => Math.max(0, s - 1));
+          return true;
+        }
+        if (index > 0) {
+          setIndex((i) => Math.max(0, i - 1));
+        }
+        return true;
+      }
+      if (action.action_type === 'play_current') {
+        if (imageSlides.length > 1) {
+          setSlideshowPlaying(true);
+        }
+        playNarrationRef.current(true);
+        return true;
+      }
+      if (action.action_type === 'play_video') {
+        const chosen =
+          (action.video_id ? videos.find((v) => v.id === action.video_id) : undefined) ??
+          linkedGeneratedVideo ??
+          videos.find((v) => v.signed_url);
+        if (chosen?.signed_url) {
+          stopNarration();
+          setSlideshowPlaying(false);
+          setActiveVideo({
+            id: chosen.id,
+            src: chosen.signed_url,
+            title: chosen.title,
+            originType: 'ai_recreation',
+            captionText: current?.caption || undefined,
+            autoPlay: true,
+          });
+          return true;
+        }
+        if (attachedVideo?.signed_url && current) {
+          stopNarration();
+          setSlideshowPlaying(false);
+          setActiveVideo({
+            id: attachedVideo.id,
+            src: attachedVideo.signed_url,
+            title: current.title,
+            originType: 'original_recording',
+            captionText: current.caption || undefined,
+            autoPlay: true,
+          });
+          return true;
+        }
+        return false;
+      }
+      if (action.action_type === 'go_back') {
+        if (activeVideo) {
+          setActiveVideo(null);
+          return true;
+        }
+        if (hasFilter && sessionId) {
+          navigate(`/experience/${sessionId}/memory${tokenQs}`);
+          return true;
+        }
+        return false;
+      }
+      return false;
+    });
+  }, [
+    registerVoiceActionHandler,
+    activeVideo,
+    slideIndex,
+    imageSlides.length,
+    index,
+    memories.length,
+    videos,
+    linkedGeneratedVideo,
+    attachedVideo,
+    current,
+    hasFilter,
+    sessionId,
+    navigate,
+    tokenQs,
+  ]);
+
+  const filterSummaryText = [personParam, topicParam, categoryParam, dateParam]
+    .filter(Boolean)
+    .join(' · ');
+
   if (query.isLoading) {
     return <PatientLoadingState message={t.loadingMemories} />;
   }
@@ -145,6 +397,24 @@ export function MemoryViewerPage() {
         title={t.connectionErrorTitle}
         description={t.connectionErrorDesc}
         onRetry={() => query.refetch()}
+      />
+    );
+  }
+
+  if (allMemories.length > 0 && memories.length === 0) {
+    return (
+      <PatientEmptyState
+        title={t.noMemoriesTitle}
+        description={filterSummaryText || t.noMemoriesDesc}
+        icon={<ImageIcon size={44} />}
+        action={
+          <AccessibleButton
+            variant="primary"
+            onClick={() => navigate(`/experience/${sessionId}/memory${tokenQs}`)}
+          >
+            {t.voiceNavShowAll}
+          </AccessibleButton>
+        }
       />
     );
   }
@@ -166,22 +436,11 @@ export function MemoryViewerPage() {
         title={activeVideo.title}
         originType={activeVideo.originType}
         captionText={activeVideo.captionText}
+        autoPlay={Boolean(activeVideo.autoPlay)}
         onExit={() => setActiveVideo(null)}
       />
     );
   }
-
-  const activeSlide = imageSlides[slideIndex] ?? imageSlides[0];
-  const primaryImage = activeSlide;
-  const attachedAudio = current?.media.find((m) => m.media_type === 'audio' && m.signed_url);
-  const attachedVideo = current?.media.find((m) => m.media_type === 'video' && m.signed_url);
-  const linkedGeneratedVideo = current
-    ? videos.find((v) => v.signed_url && v.source_memory_ids?.includes(current.id))
-    : undefined;
-
-  const storyTextForNarration = [current?.title, current?.caption, current?.story_text]
-    .filter(Boolean)
-    .join('. ');
 
   const playNarration = async (restart = false) => {
     if (!current || !sessionId) return;
@@ -261,11 +520,38 @@ export function MemoryViewerPage() {
     setNarrationError(t.connectionErrorDesc);
   };
 
+  playNarrationRef.current = playNarration;
+
   const showOriginalLanguageNote =
     current && current.language && current.language !== language && current.language !== 'mixed';
 
   return (
     <div style={{ display: 'grid', gap: '28px' }}>
+      {hasFilter && (
+        <div
+          className="memora-card"
+          style={{
+            padding: '14px 18px',
+            background: 'var(--memora-secondary)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span className="memora-body" style={{ fontWeight: 700 }}>
+            {t.voiceNavShowingFiltered}: {filterSummaryText} ({memories.length})
+          </span>
+          <AccessibleButton
+            variant="surface"
+            compact
+            onClick={() => navigate(`/experience/${sessionId}/memory${tokenQs}`)}
+          >
+            {t.voiceNavShowAll}
+          </AccessibleButton>
+        </div>
+      )}
       {current && (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>

@@ -22,6 +22,7 @@ interface MemoryVideoPlayerProps {
   title: string;
   originType?: VideoOriginType;
   captionText?: string;
+  autoPlay?: boolean;
   onExit?: () => void;
 }
 
@@ -37,6 +38,7 @@ export function MemoryVideoPlayer({
   title,
   originType = 'ai_recreation',
   captionText,
+  autoPlay = false,
   onExit,
 }: MemoryVideoPlayerProps) {
   const { t, registerCleanup } = usePatientContext();
@@ -78,6 +80,13 @@ export function MemoryVideoPlayer({
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  useEffect(() => {
+    if (!autoPlay || !videoRef.current) return;
+    videoRef.current.play().catch(() => {
+      // Browser autoplay policy may hold until manual tap; controls remain ready
+    });
+  }, [autoPlay, src]);
 
   const togglePlay = () => {
     const v = videoRef.current;

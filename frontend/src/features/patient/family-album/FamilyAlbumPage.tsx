@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Phone, UserRound, Users, Video, Volume2, Pause } from 'lucide-react';
+import { ArrowLeft, Images, Phone, UserRound, Users, Video, Volume2, Pause } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
 import { VideoCallModal } from '../../../components/patient/family/VideoCallModal';
-import { usePatientContext } from '../../../components/patient/PatientContext';
+import { usePatientContext, withSessionToken } from '../../../components/patient/PatientContext';
 import {
   PatientEmptyState,
   PatientErrorState,
@@ -22,14 +22,18 @@ export function FamilyAlbumPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') || '';
+  const memberIdParam = searchParams.get('memberId') || '';
+  const autoplayParam = searchParams.get('autoplay') || '';
   const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
   const navigate = useNavigate();
 
-  const { t, language, preferences, registerCleanup } = usePatientContext();
+  const { t, language, preferences, registerCleanup, setVoiceContext, registerVoiceActionHandler } = usePatientContext();
   const [selected, setSelected] = useState<FamilyMember | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const webrtc = useWebRTCCall({ role: 'patient', sessionId, token });
+  const handledAutoplayRef = useRef<string | null>(null);
+  const playIntroRef = useRef<(member: FamilyMember) => void>(() => {});
 
   const stopAudio = () => {
     if (audioRef.current) {
@@ -115,6 +119,58 @@ export function FamilyAlbumPage() {
     }
   };
 
+  playIntroRef.current = playIntroduction;
+
+  const members = query.data?.members ?? [];
+
+  useEffect(() => {
+    setVoiceContext({
+      current_route: 'family',
+      active_family_member_id: selected?.id ?? null,
+    });
+  }, [setVoiceContext, selected?.id]);
+
+  useEffect(() => {
+    if (!memberIdParam || members.length === 0) return;
+    const match = members.find((m) => m.id === memberIdParam);
+    if (!match) return;
+    setSelected(match);
+    const key = `${memberIdParam}:${autoplayParam}`;
+    if (autoplayParam === 'voice' && handledAutoplayRef.current !== key) {
+      handledAutoplayRef.current = key;
+      playIntroRef.current(match);
+    }
+  }, [memberIdParam, autoplayParam, members]);
+
+  useEffect(() => {
+    return registerVoiceActionHandler((action) => {
+      if (action.action_type === 'stop') {
+        stopAudio();
+        return true;
+      }
+      if (action.action_type === 'go_back') {
+        if (selected) {
+          stopAudio();
+          setSelected(null);
+          return true;
+        }
+        return false;
+      }
+      if (action.action_type === 'play_audio') {
+        const target =
+          (action.family_member_id
+            ? members.find((m) => m.id === action.family_member_id)
+            : undefined) ?? selected;
+        if (target) {
+          setSelected(target);
+          playIntroRef.current(target);
+          return true;
+        }
+      }
+      return false;
+    });
+  }, [registerVoiceActionHandler, members, selected]);
+
   if (query.isLoading) {
     return <PatientLoadingState message={t.loadingMemories} />;
   }
@@ -129,9 +185,9 @@ export function FamilyAlbumPage() {
     );
   }
 
-  const members = query.data?.members ?? [];
+  const visibleMembers = members;
 
-  if (members.length === 0) {
+  if (visibleMembers.length === 0) {
     return (
       <PatientEmptyState
         title={t.noFamilyTitle}
@@ -226,6 +282,22 @@ export function FamilyAlbumPage() {
                 </AccessibleButton>
               )}
 
+              <AccessibleButton
+                variant="secondary"
+                fullWidth
+                onClick={() =>
+                  navigate(
+                    withSessionToken(
+                      `/experience/${sessionId}/memory?person=${encodeURIComponent(selected.preferred_name)}`,
+                      token,
+                    ),
+                  )
+                }
+              >
+                <Images size={20} aria-hidden="true" />
+                {t.openMemories} ({selected.preferred_name})
+              </AccessibleButton>
+
               {selected.contact_phone && (
                 <a
                   href={`tel:${selected.contact_phone}`}
@@ -248,7 +320,14 @@ export function FamilyAlbumPage() {
                       variant="warm"
                       compact
                       fullWidth
-                      onClick={() => navigate(`/experience/${sessionId}/memory${tokenQs}`)}
+                      onClick={() =>
+                        navigate(
+                          withSessionToken(
+                            `/experience/${sessionId}/memory?memoryId=${encodeURIComponent(m.id)}`,
+                            token,
+                          ),
+                        )
+                      }
                     >
                       {m.title}
                     </AccessibleButton>

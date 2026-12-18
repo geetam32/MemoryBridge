@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Compass, Home, SkipForward } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
 import { MemoryVideoPlayer } from '../../../components/patient/memories/MemoryVideoPlayer';
@@ -25,28 +25,18 @@ export function GuidedMemoryJourneyPage() {
   const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
   const navigate = useNavigate();
 
-  const { t, stopAllMedia } = usePatientContext();
+  const { t, stopAllMedia, setVoiceContext, registerVoiceActionHandler } = usePatientContext();
   const [stepIndex, setStepIndex] = useState(0);
+
+  useEffect(() => {
+    setVoiceContext({ current_route: 'journey', memory_index: stepIndex });
+  }, [setVoiceContext, stepIndex]);
 
   const query = useQuery({
     queryKey: ['patient-journey-memories', sessionId, token],
     queryFn: () => apiRequest<JourneyMemoriesPayload>(`/api/v1/sessions/${sessionId}/memories${tokenQs}`),
     enabled: Boolean(sessionId),
   });
-
-  if (query.isLoading) {
-    return <PatientLoadingState message={t.loadingMemories} />;
-  }
-
-  if (query.error) {
-    return (
-      <PatientErrorState
-        title={t.connectionErrorTitle}
-        description={t.connectionErrorDesc}
-        onRetry={() => query.refetch()}
-      />
-    );
-  }
 
   const memories = query.data?.memories ?? [];
   const videos = (query.data?.approved_videos ?? []).filter((v) => v.signed_url);
@@ -61,6 +51,40 @@ export function GuidedMemoryJourneyPage() {
       video: { id: video.id, title: video.title, signed_url: video.signed_url! },
     })),
   ];
+
+  useEffect(() => {
+    return registerVoiceActionHandler((action) => {
+      if (action.action_type === 'stop') {
+        stopAllMedia();
+        return true;
+      }
+      if (action.action_type === 'next') {
+        stopAllMedia();
+        setStepIndex((i) => Math.min(steps.length, i + 1));
+        return true;
+      }
+      if (action.action_type === 'previous') {
+        stopAllMedia();
+        setStepIndex((i) => Math.max(0, i - 1));
+        return true;
+      }
+      return false;
+    });
+  }, [registerVoiceActionHandler, stopAllMedia, steps.length]);
+
+  if (query.isLoading) {
+    return <PatientLoadingState message={t.loadingMemories} />;
+  }
+
+  if (query.error) {
+    return (
+      <PatientErrorState
+        title={t.connectionErrorTitle}
+        description={t.connectionErrorDesc}
+        onRetry={() => query.refetch()}
+      />
+    );
+  }
 
   if (steps.length === 0) {
     return (

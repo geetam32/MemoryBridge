@@ -33,8 +33,17 @@ export function PatientExperiencePage() {
   const token = searchParams.get('token') || '';
   const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
 
-  const { t, setLanguage, setPreferences, preferences } = usePatientContext();
+  const { t, setLanguage, setPreferences, preferences, setVoiceContext } = usePatientContext();
   const initializedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setVoiceContext({
+      current_route: 'home',
+      active_memory_id: null,
+      active_family_member_id: null,
+      active_video_id: null,
+    });
+  }, [setVoiceContext]);
 
   const sessionQuery = useQuery({
     queryKey: ['patient-session', sessionId, token],

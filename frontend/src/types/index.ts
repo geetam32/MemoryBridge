@@ -211,6 +211,102 @@ export interface InsightPoint {
   avgMinutes: number;
 }
 
+export type VoiceNavigationIntent =
+  | 'SHOW_MEMORIES'
+  | 'SHOW_PERSON_PHOTOS'
+  | 'SHOW_CATEGORY_PHOTOS'
+  | 'PLAY_FAMILY_MESSAGE'
+  | 'PLAY_MEMORY_VIDEO'
+  | 'NEXT_PHOTO'
+  | 'PREVIOUS_PHOTO'
+  | 'STOP_PLAYBACK'
+  | 'GO_BACK'
+  | 'UNKNOWN_INTENT';
+
+export interface VoiceNavigationParams {
+  person?: string | null;
+  relationship?: string | null;
+  category?: 'Family' | 'Celebration' | 'Travel' | 'Daily life' | null;
+  topic?: string | null;
+  approximate_date?: string | null;
+  media_preference?: 'photo' | 'video' | 'audio' | 'any';
+  play_current?: boolean;
+}
+
+export interface VoiceNavigationContext {
+  current_route: string;
+  active_memory_id?: string | null;
+  active_family_member_id?: string | null;
+  active_video_id?: string | null;
+  active_filter_category?: string | null;
+  active_filter_person?: string | null;
+  active_filter_topic?: string | null;
+  slide_index?: number;
+  memory_index?: number;
+}
+
+export interface VoiceNavigationCandidate {
+  candidate_type: 'person' | 'memory' | 'video' | 'category';
+  id: string;
+  label: string;
+  subtitle: string;
+  thumbnail_url?: string | null;
+  memory_ids: string[];
+  voice_url?: string | null;
+  video_url?: string | null;
+  route: string;
+}
+
+export interface VoiceNavigationAction {
+  action_type:
+    | 'open_gallery'
+    | 'open_family'
+    | 'play_video'
+    | 'play_audio'
+    | 'play_current'
+    | 'next'
+    | 'previous'
+    | 'stop'
+    | 'go_back'
+    | 'clarify'
+    | 'none';
+  route?: string | null;
+  memory_ids: string[];
+  matched_count: number;
+  family_member_id?: string | null;
+  family_member_name?: string | null;
+  video_id?: string | null;
+  video_title?: string | null;
+  video_url?: string | null;
+  audio_url?: string | null;
+  filter_label?: string | null;
+  category?: string | null;
+  person?: string | null;
+  topic?: string | null;
+}
+
+export interface VoiceNavigationResult {
+  request_id: string;
+  session_id: string;
+  transcript: string;
+  language: PatientLanguage;
+  intent: VoiceNavigationIntent;
+  params: VoiceNavigationParams;
+  confidence: number;
+  status: 'executed' | 'ambiguous' | 'not_found' | 'confirmation_required' | 'unsupported';
+  clarification_needed: boolean;
+  confirmation_text: string;
+  action: VoiceNavigationAction;
+  candidates: VoiceNavigationCandidate[];
+  audio_status: 'ready' | 'consent_required' | 'unavailable';
+  audio_source?: string | null;
+  audio_url?: string | null;
+  audio_base64?: string | null;
+  audio_mime_type?: string | null;
+  provider: string;
+  model: string;
+}
+
 export type {
   ApiErrorEnvelope,
   BulkSuggestionReviewRequest,

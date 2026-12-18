@@ -9,18 +9,20 @@ import {
   RotateCcw,
   Send,
   Square,
+  UserRound,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
 import { VoiceOrb, type VoiceOrbState } from '../../../components/patient/companion/VoiceOrb';
-import { usePatientContext } from '../../../components/patient/PatientContext';
+import { usePatientContext, withSessionToken } from '../../../components/patient/PatientContext';
 import { PatientErrorState } from '../../../components/patient/shared/PatientStates';
 import { apiRequest } from '../../../lib/api/client';
 import type { MemoryRead } from '../../caregiver/memory-library/memoryTypes';
+import type { VoiceNavigationCandidate, VoiceNavigationResult } from '../../../types';
 
 interface ConversationTurnResponse {
   transcript: string;
@@ -30,6 +32,7 @@ interface ConversationTurnResponse {
   language: 'en' | 'te' | 'mixed';
   audio_base64: string | null;
   audio_mime_type: string | null;
+  navigation?: VoiceNavigationResult | null;
 }
 
 interface ChatItem {
@@ -37,6 +40,7 @@ interface ChatItem {
   role: 'patient' | 'companion';
   text: string;
   audioUrl?: string;
+  candidates?: VoiceNavigationCandidate[];
 }
 
 export function VoiceCompanionPage() {
@@ -45,7 +49,20 @@ export function VoiceCompanionPage() {
   const token = searchParams.get('token') || '';
   const tokenQs = token ? `?token=${encodeURIComponent(token)}` : '';
 
-  const { t, language, preferences, registerCleanup } = usePatientContext();
+  const {
+    t,
+    language,
+    preferences,
+    registerCleanup,
+    voiceContext,
+    setVoiceContext,
+    executeVoiceResult,
+  } = usePatientContext();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    setVoiceContext({ current_route: 'talk' });
+  }, [setVoiceContext]);
 
   const [orbState, setOrbState] = useState<VoiceOrbState>(() =>
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle',
@@ -200,6 +217,7 @@ export function VoiceCompanionPage() {
       form.append('session_id', sessionId);
       form.append('language', language);
       form.append('synthesize_speech', muted ? 'false' : 'true');
+      form.append('context_json', JSON.stringify(voiceContext));
       if (opts.text) form.append('text', opts.text);
       if (opts.audioBlob) form.append('audio', opts.audioBlob, 'utterance.webm');
 
@@ -218,11 +236,39 @@ export function VoiceCompanionPage() {
         audioUrl = `data:${res.audio_mime_type};base64,${res.audio_base64}`;
       }
 
+      const nav = res.navigation ?? null;
+      const willNavigateAway =
+        nav &&
+        nav.status === 'executed' &&
+        (Boolean(nav.action.route) || nav.action.action_type === 'go_back');
+
       setMessages((prev) => [
         ...prev,
         { id: `${Date.now()}-p`, role: 'patient', text: res.transcript },
-        { id: `${Date.now()}-c`, role: 'companion', text: res.response_text, audioUrl },
+        {
+          id: `${Date.now()}-c`,
+          role: 'companion',
+          text: res.response_text,
+          audioUrl,
+          candidates: nav?.candidates,
+        },
       ]);
+
+      if (nav && nav.status === 'executed') {
+        if (nav.action.action_type === 'stop') {
+          stopPlayback();
+          setOrbState('idle');
+        }
+        const navWithAudio: VoiceNavigationResult = {
+          ...nav,
+          audio_base64: res.audio_base64,
+          audio_mime_type: res.audio_mime_type,
+        };
+        if (willNavigateAway) {
+          executeVoiceResult(navWithAudio);
+          return;
+        }
+      }
 
       if (audioUrl && !muted) {
         playAudioUrl(audioUrl);
@@ -420,6 +466,24 @@ export function VoiceCompanionPage() {
             <p className="memora-body" style={{ margin: 0 }}>
               {lastCompanionMsg.text}
             </p>
+            {lastCompanionMsg.candidates && lastCompanionMsg.candidates.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '6px' }}>
+                {lastCompanionMsg.candidates.map((cand) => (
+                  <AccessibleButton
+                    key={cand.id}
+                    variant="primary"
+                    compact
+                    onClick={() => navigate(withSessionToken(cand.route, token))}
+                  >
+                    <UserRound size={18} aria-hidden="true" />
+                    <span>
+                      {cand.label}
+                      {cand.subtitle ? ` (${cand.subtitle})` : ''}
+                    </span>
+                  </AccessibleButton>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

@@ -170,6 +170,22 @@ export interface PatientTranslationSet {
   noPatientProfileDesc: string;
   createPatientProfile: string;
   openingSpace: string;
+
+  // Voice Navigation
+  voiceNavPrompt: string;
+  voiceNavSpeakBtn: string;
+  voiceNavListening: string;
+  voiceNavProcessing: string;
+  voiceNavTypePlaceholder: string;
+  voiceNavQuickFamily: string;
+  voiceNavQuickWedding: string;
+  voiceNavQuickVideo: string;
+  voiceNavClarifyTitle: string;
+  voiceNavShowingFiltered: string;
+  voiceNavShowAll: string;
+  voiceNavGoBack: string;
+  voiceNavDismiss: string;
+  voiceNavHeardLabel: string;
 }
 
 export const patientTranslations: Record<PatientLanguage, PatientTranslationSet> = {
@@ -330,6 +346,21 @@ export const patientTranslations: Record<PatientLanguage, PatientTranslationSet>
     noPatientProfileDesc: 'Create a patient profile first so memories and conversations can be personalized.',
     createPatientProfile: 'Create Patient Profile',
     openingSpace: 'Opening your memory space...',
+
+    voiceNavPrompt: 'Ask Memora to open photos, messages, or videos',
+    voiceNavSpeakBtn: 'Speak command',
+    voiceNavListening: 'Listening for your command...',
+    voiceNavProcessing: 'Finding that memory...',
+    voiceNavTypePlaceholder: 'Ask: Show photos with my daughter...',
+    voiceNavQuickFamily: 'Family photos',
+    voiceNavQuickWedding: 'Wedding memories',
+    voiceNavQuickVideo: 'Play memory video',
+    voiceNavClarifyTitle: 'Please choose one',
+    voiceNavShowingFiltered: 'Filtered view',
+    voiceNavShowAll: 'Show all memories',
+    voiceNavGoBack: 'Go back',
+    voiceNavDismiss: 'Dismiss',
+    voiceNavHeardLabel: 'Heard',
   },
 
   te: {
@@ -489,6 +520,21 @@ export const patientTranslations: Record<PatientLanguage, PatientTranslationSet>
     noPatientProfileDesc: 'ముందుగా పేషెంట్ ప్రొఫైల్‌ను రూపొందించండి.',
     createPatientProfile: 'పేషెంట్ ప్రొఫైల్ సృష్టించండి',
     openingSpace: 'మీ జ్ఞాపకాల గదిని తెరుస్తున్నాము...',
+
+    voiceNavPrompt: 'ఫోటోలు, సందేశాలు లేదా వీడియోలు చూడటానికి అడగండి',
+    voiceNavSpeakBtn: 'మాట్లాడి తెరవండి',
+    voiceNavListening: 'మీ మాటలు వింటున్నాను...',
+    voiceNavProcessing: 'ఆ జ్ఞాపకాన్ని వెతుకుతున్నాము...',
+    voiceNavTypePlaceholder: 'అడగండి: నా కూతురి ఫోటోలు చూపించు...',
+    voiceNavQuickFamily: 'కుటుంబ ఫోటోలు',
+    voiceNavQuickWedding: 'పెళ్లి జ్ఞాపకాలు',
+    voiceNavQuickVideo: 'వీడియో ప్లే చేయి',
+    voiceNavClarifyTitle: 'దయచేసి ఒకటి ఎంచుకోండి',
+    voiceNavShowingFiltered: 'ఎంచుకున్న జ్ఞాపకాలు',
+    voiceNavShowAll: 'అన్ని జ్ఞాపకాలు చూడండి',
+    voiceNavGoBack: 'వెనక్కి వెళ్ళు',
+    voiceNavDismiss: 'మూసివేయండి',
+    voiceNavHeardLabel: 'మీరు చెప్పింది',
   },
 
   mixed: {
@@ -648,6 +694,21 @@ export const patientTranslations: Record<PatientLanguage, PatientTranslationSet>
     noPatientProfileDesc: 'Munduga patient profile create cheyandi.',
     createPatientProfile: 'Create Patient Profile',
     openingSpace: 'Mee memory space open chestunnamu...',
+
+    voiceNavPrompt: 'Photos, messages leda videos chudataniki adagandi',
+    voiceNavSpeakBtn: 'Speak command',
+    voiceNavListening: 'Mee command vintunnanu...',
+    voiceNavProcessing: 'Aa memory vetukutunnamu...',
+    voiceNavTypePlaceholder: 'Adagandi: Show photos with my daughter...',
+    voiceNavQuickFamily: 'Family photos',
+    voiceNavQuickWedding: 'Wedding memories',
+    voiceNavQuickVideo: 'Play memory video',
+    voiceNavClarifyTitle: 'Oka choice select cheyandi',
+    voiceNavShowingFiltered: 'Selected memories',
+    voiceNavShowAll: 'Show all memories',
+    voiceNavGoBack: 'Go back',
+    voiceNavDismiss: 'Dismiss',
+    voiceNavHeardLabel: 'Heard',
   },
 };
 

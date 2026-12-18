@@ -31,7 +31,9 @@ BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.core.config import settings  # noqa: E402
 from app.media.thumbnails import generate_webp_thumbnail  # noqa: E402
+from app.providers.speech import speech_provider  # noqa: E402
 from app.repositories.patient_repository import get_supabase_admin  # noqa: E402
 
 CREDS_FILE = REPO_ROOT / "demo-credentials.local.json"
@@ -99,8 +101,8 @@ def _ensure_demo_images() -> dict[str, Path]:
 def _load_or_create_credentials() -> tuple[str, str]:
     if CREDS_FILE.exists():
         data = json.loads(CREDS_FILE.read_text(encoding="utf-8"))
-        if data.get("email") == DEMO_EMAIL and data.get("password"):
-            return data["email"], data["password"]
+        if str(data.get("email") or "").strip().lower() == DEMO_EMAIL.lower() and data.get("password"):
+            return DEMO_EMAIL, data["password"]
     password = f"MemoraDemo!{secrets.token_urlsafe(8)}"
     CREDS_FILE.write_text(
         json.dumps(
@@ -256,6 +258,146 @@ def _build_demo_memories() -> list[dict]:
     return records
 
 
+def _build_voice_greeting_wav(text: str, language: str = "en") -> tuple[bytes, str]:
+    """Synthesize warm spoken family greeting audio with deterministic WAV tone fallback."""
+    try:
+        audio_bytes, mime, _model, _lat = speech_provider.synthesize(text=text, language=language)
+        if audio_bytes:
+            return audio_bytes, mime
+    except Exception:
+        pass
+    import math
+    import struct
+    import wave
+
+    buf = io.BytesIO()
+    sample_rate = 16000
+    duration_sec = 1.2
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        frames = bytearray()
+        for i in range(int(sample_rate * duration_sec)):
+            freq = 440.0 if i < sample_rate * 0.6 else 523.25
+            env = math.sin(math.pi * min(1.0, i / (sample_rate * duration_sec)))
+            val = int(9000 * env * math.sin(2.0 * math.pi * freq * (i / sample_rate)))
+            frames.extend(struct.pack("<h", val))
+        wf.writeframes(bytes(frames))
+    return buf.getvalue(), "audio/wav"
+
+
+def ensure_demo_family_members(sb, *, patient_id: str, user_id: str, image_paths: dict[str, Path]) -> int:
+    """Idempotently populate Lakshmi Rao's visible family album profiles & voice greetings without deleting memories."""
+    existing = (
+        sb.table("family_members")
+        .select("*")
+        .eq("patient_id", patient_id)
+        .execute()
+        .data
+        or []
+    )
+    existing_by_name = {str(r.get("preferred_name") or "").strip().lower(): r for r in existing}
+
+    family_specs = [
+        (
+            "Meera Rao",
+            "Daughter",
+            "Your elder daughter. We walked together at Besant Road market and celebrated her wedding in Vijayawada.",
+            "m03-wedding.png",
+            "Namaskaram Amma, this is Meera. Seeing our wedding courtyard photos always makes me smile.",
+            1,
+        ),
+        (
+            "Karthik Rao",
+            "Son",
+            "Your loving son who checks in from Hyderabad and visits every Sunday evening.",
+            "m01-coffee.png",
+            "Hello Amma, this is Karthik. I hope you are enjoying your evening tea and looking forward to Sunday.",
+            2,
+        ),
+        (
+            "Ananya Rao",
+            "Granddaughter",
+            "Your granddaughter who looks after your memory album and brings fresh jasmine strings each week.",
+            "m16-graduation.png",
+            "Hi Nayanamma, it is Ananya. Remember hanging white jasmine flowers by the kitchen window together.",
+            3,
+        ),
+        (
+            "Arjun",
+            "Grandson",
+            "Your grandson who loved train journeys to Tirupati and showed you his science fair solar-system medal.",
+            "m11-science.png",
+            "Hello Nayanamma, it is Arjun. I still remember our train journey and showing you my school medal.",
+            4,
+        ),
+        (
+            "Suresh Rao",
+            "Husband",
+            "Your husband. You shared morning filter coffee on the verandah and river ferry trips on the Godavari.",
+            "m07-retirement.png",
+            None,
+            5,
+        ),
+    ]
+
+    added = 0
+    for name, rel, intro, img_name, voice_script, order_idx in family_specs:
+        key = name.lower()
+        existing_row = existing_by_name.get(key)
+        if existing_row and existing_row.get("voice_path"):
+            continue
+
+        photo_path = existing_row.get("photo_path") if existing_row else None
+        if not photo_path and img_name in image_paths:
+            img_bytes = image_paths[img_name].read_bytes()
+            photo_path = f"{patient_id}/family/{key.replace(' ', '-')}-{uuid4()}.png"
+            sb.storage.from_("memory-originals").upload(
+                photo_path, img_bytes, {"content-type": "image/png", "upsert": "true"}
+            )
+
+        voice_bucket = existing_row.get("voice_bucket") if existing_row else None
+        voice_path = existing_row.get("voice_path") if existing_row else None
+        if voice_script and not voice_path:
+            wav_bytes, voice_mime = _build_voice_greeting_wav(voice_script, language="en")
+            ext = "mp3" if "mpeg" in voice_mime else "wav"
+            voice_bucket = "voice-recordings"
+            voice_path = f"patient/{patient_id}/family/{key.replace(' ', '-')}-greeting.{ext}"
+            sb.storage.from_(voice_bucket).upload(
+                voice_path, wav_bytes, {"content-type": voice_mime, "upsert": "true"}
+            )
+
+        if existing_row:
+            sb.table("family_members").update(
+                {
+                    "photo_bucket": "memory-originals" if photo_path else None,
+                    "photo_path": photo_path,
+                    "voice_bucket": voice_bucket,
+                    "voice_path": voice_path,
+                    "is_visible": True,
+                }
+            ).eq("id", existing_row["id"]).execute()
+        else:
+            sb.table("family_members").insert(
+                {
+                    "patient_id": patient_id,
+                    "preferred_name": name,
+                    "relationship": rel,
+                    "introduction": intro,
+                    "photo_bucket": "memory-originals" if photo_path else None,
+                    "photo_path": photo_path,
+                    "voice_bucket": voice_bucket,
+                    "voice_path": voice_path,
+                    "is_visible": True,
+                    "sort_order": order_idx,
+                    "created_by": user_id,
+                }
+            ).execute()
+            added += 1
+    return added
+
+
 def seed_or_reset(mode: str) -> None:
     sb = get_supabase_admin()
     image_paths = _ensure_demo_images()
@@ -339,6 +481,11 @@ def seed_or_reset(mode: str) -> None:
         on_conflict="caregiver_id,patient_id",
     ).execute()
 
+    fam_added = ensure_demo_family_members(sb, patient_id=patient_id, user_id=user_id, image_paths=image_paths)
+    if mode == "family":
+        print(f"[FAMILY] Ensured family profiles for {DEMO_PATIENT_NAME} (added={fam_added}) without altering memories or videos.")
+        return
+
     # 3. Reset ONLY Lakshmi Rao's demo memories (delete existing and re-seed cleanly)
     sb.table("video_jobs").delete().eq("patient_id", patient_id).execute()
     sb.table("memories").delete().eq("patient_id", patient_id).execute()
@@ -406,7 +553,7 @@ def seed_or_reset(mode: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Seed or reset the Memora AI hackathon demo.")
-    parser.add_argument("action", choices=["seed", "reset"], default="seed", nargs="?")
+    parser.add_argument("action", choices=["seed", "reset", "family"], default="seed", nargs="?")
     args = parser.parse_args()
     seed_or_reset(args.action)
 

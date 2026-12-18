@@ -133,7 +133,14 @@ function assemble(ctx: Context) {
   const size = ctx.canvas.width;
   const pixels = ctx.getImageData(0, 0, size, size).data;
   const random = noise();
-  const sparks = [];
+  const sparks: Array<{
+    x: number;
+    y: number;
+    spin: number;
+    delay: number;
+    radius: number;
+    color: string;
+  }> = [];
   for (let i = 0; i < 9600; i++) {
     const x = random(), y = random();
     const offset = (Math.floor(y * size) * size + Math.floor(x * size)) * 4;
