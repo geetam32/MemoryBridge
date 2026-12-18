@@ -4,11 +4,12 @@ import { useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
 import { ActivityCard } from '../../../components/patient/home/ActivityCard';
+import { PatientCelebrationsSection } from '../../../components/patient/home/PatientCelebrationsSection';
 import { PatientGreeting } from '../../../components/patient/home/PatientGreeting';
 import { usePatientContext } from '../../../components/patient/PatientContext';
 import { PatientErrorState, PatientLoadingState } from '../../../components/patient/shared/PatientStates';
 import { apiRequest } from '../../../lib/api/client';
-import type { AccessibilityPreferences, PatientLanguage } from '../../../types';
+import type { AccessibilityPreferences, InterfaceMode, PatientLanguage } from '../../../types';
 
 interface SessionDetailResponse {
   session: {
@@ -74,7 +75,16 @@ export function PatientExperiencePage() {
   }
 
   const { patient } = sessionQuery.data;
-  const mode = preferences.interface_mode || 'independent';
+  const visitModeParam = searchParams.get('mode');
+  const visitModeToInterfaceMode: Record<string, InterfaceMode> = {
+    explore: 'independent',
+    together: 'simplified',
+    comfort: 'assisted',
+  };
+  const mode: InterfaceMode =
+    (visitModeParam && visitModeToInterfaceMode[visitModeParam]) ||
+    preferences.interface_mode ||
+    'independent';
   const showFamily = mode === 'independent' && preferences.enable_family_album !== false;
   const showJourney = mode === 'independent' && preferences.enable_guided_journey !== false;
 
@@ -121,6 +131,7 @@ export function PatientExperiencePage() {
           patientName={patient?.display_name}
           orientationMessage={preferences.orientation_message}
         />
+        <PatientCelebrationsSection sessionId={sessionId} token={token} />
         <ActivityCard
           title={cardConfig.title}
           description={cardConfig.description}
@@ -139,6 +150,7 @@ export function PatientExperiencePage() {
         patientName={patient?.display_name}
         orientationMessage={preferences.orientation_message}
       />
+      <PatientCelebrationsSection sessionId={sessionId} token={token} />
 
       <div className="memora-grid-2">
         <ActivityCard

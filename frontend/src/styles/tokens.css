@@ -26,8 +26,19 @@
   --color-warning-text: #80520d;
   --color-danger: #963e37;
   --color-danger-bg: #f8e9e5;
+  --color-danger-border: #e3b5b0;
   --color-danger-text: #963e37;
   --color-info-text: #5a3817;
+  --color-on-accent: #ffffff;
+  --color-skeleton-base: #efe4d2;
+  --color-skeleton-highlight: #f9f2e6;
+
+  /* Adaptive UI Tokens (MAIE Personalization Foundation) */
+  --adaptive-text-scale: 1;
+  --adaptive-touch-target: 44px;
+  --adaptive-spacing-scale: 1;
+  --adaptive-density-pad: var(--space-5);
+  --adaptive-motion-duration: var(--transition-normal);
 
   /* Legacy Tint Aliases (mapped to Golden Memories) */
   --color-soft-lavender: #f3e5cc;
@@ -82,6 +93,7 @@
 
 /* Caregiver Night Mode — Ink Black (#111315) + Graphite (#4A4D52) + Koi Orange (#FF881E) */
 [data-caregiver-theme='night'] {
+  --color-canvas: #111315;
   --color-white: #1b1e23;
   --color-light-grey: #2a2e35;
   --color-soft-lavender: #2a231c;
@@ -92,6 +104,7 @@
   --color-accent: #ff881e;
   --color-accent-hover: #ff9d45;
   --color-accent-soft: rgba(255, 136, 30, 0.15);
+  --color-on-accent: #111315;
   --color-text-primary: #f4f5f7;
   --color-text-secondary: #c4c8d0;
   --color-text-muted: #9aa0aa;
@@ -100,7 +113,10 @@
   --color-surface-subtle: #111315;
   --color-danger: #fda29b;
   --color-danger-bg: rgba(180, 35, 24, 0.22);
+  --color-danger-border: rgba(253, 162, 155, 0.35);
   --color-success-text: #86efac;
   --color-warning-text: #ffb36b;
   --color-info-text: #a7f3d0;
+  --color-skeleton-base: #23272e;
+  --color-skeleton-highlight: #2e333d;
 }

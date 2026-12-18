@@ -1,0 +1,138 @@
+.about-footer {
+  scroll-margin-top: 74px;
+  overflow: clip;
+  background: #0f0c27;
+  color: #fcfaff;
+}
+
+.about-finale {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(30px, 5vh, 68px) 20px clamp(64px, 7vw, 108px);
+  text-align: center;
+  background:
+    linear-gradient(transparent 62%,#0f0c27),
+    radial-gradient(ellipse at 50% 30%, #5631a2 0, transparent 43%),
+    radial-gradient(ellipse at 5% 30%, #254d9e90, transparent 48%),
+    radial-gradient(ellipse at 99% 32%, #99388688, transparent 48%),
+    #171134;
+}
+
+.about-finale::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 35% 65%, #fffc 1px, transparent 1.5px) 0 0/171px 147px,
+    radial-gradient(circle at 61% 84%, #e5b3ff 1px,transparent 1.6px) 0 0/227px 208px,
+    radial-gradient(circle at 5% 24%, #bdd7ffb5 .8px, transparent 1.3px) 0 0/81px 103px;
+  mask-image: linear-gradient(black, transparent 85%);
+}
+.about-light {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 65%;
+  fill: none;
+  stroke: #dbbbff33;
+  stroke-width: .9;
+  filter: drop-shadow(0 0 6px #fab0ff);
+  mask-image: linear-gradient(90deg,black,transparent 50%,black);
+}
+
+.about-butterfly {
+  width: clamp(225px, 39svh, 410px);
+  max-width: 80vw;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  transform: rotate(-21deg);
+  filter: brightness(1.36) drop-shadow(0 0 24px #d08aff88);
+}
+
+.about-finale h2 {
+  color: inherit;
+  margin: 0 auto;
+  font: 600 clamp(2.7rem,5.1vw,5.4rem)/1.12 var(--font-display);
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.about-finale em {
+  font: italic 400 1.15em/1.1 'Instrument Serif', Georgia, serif;
+  color: #ffd0eb;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.about-finale p {
+  color: #e2dbf6;
+  margin: 22px auto 32px;
+  max-width: 62ch;
+  font-size: clamp(1rem,1.3vw,1.18rem);
+  line-height: 1.75;
+  text-wrap: balance;
+}
+.about-footer a { color: inherit; text-decoration: none; }
+.about-footer .about-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  background: #fffaff;
+  color: #382361;
+  padding: 16px 30px;
+  border-radius: 40px;
+  box-shadow: 0 0 40px #ae85ff66;
+}
+.about-start:hover { background: #e6dcff; }
+.about-columns {
+  border-top: 1px solid #ffffff33;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  gap: 44px;
+  padding: 48px 0 32px;
+  color: #d8d1f2;
+}
+.about-columns h3 { color: white; font: 700 1.05rem/1.5 var(--font-sans); margin: 0 0 14px; }
+.about-team p { max-width: 42ch; margin: 0 0 16px; line-height: 1.7; }
+.about-team strong { color: white; }
+.about-columns div > a { display: block; padding-block: 5px; width: fit-content; }
+.about-columns div > a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.about-top {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid #ffffff70;
+  border-radius: 50%;
+}
+.about-top:hover { background: #ffffff20; }
+.about-wordmark { display: block; width: 100%; font: 700 234px var(--font-sans); letter-spacing: -.045em; }
+.about-legal {
+  margin-top: 28px;
+  padding: 26px 0 35px;
+  border-top: 1px solid #ffffff33;
+  color: #bcb5d8;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 18px;
+  font-size: .86rem;
+}
+.about-legal span:last-child { max-width: 68ch; }
+.lp-root[data-lang=te] .about-finale :is(h2,em) {
+  font: 600 clamp(2rem,4vw,4rem)/1.5 var(--font-sans);
+  letter-spacing: normal;
+  white-space: normal;
+}
+@media (max-width: 800px) {
+  .about-columns { grid-template-columns: 1fr 1fr; gap: 20px; position: relative; }
+  .about-team { grid-column: 1/-1; padding-right: 56px; }
+  .about-top { position: absolute; top: 40px; right: 0; width: 44px; height: 44px; }
+  .about-columns div > a { padding-block: 10px; }
+  .about-light { height: 50%; }
+  .about-finale h2 { font-size: clamp(2.05rem,9vw,3.7rem); }
+  .about-finale em { display: block; }
+  .about-butterfly { width: min(68vw,320px); }
+}

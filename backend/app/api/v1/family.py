@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+import re
+from typing import Any, Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, Query, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user, require_patient_access
-from app.api.v1.sessions import authorize_session_access
+from app.api.v1.sessions import authorize_session_access, session_collection_memory_ids
 from app.core.errors import AppError
 from app.core.security import AuthenticatedUser
 from app.repositories.patient_repository import get_supabase_admin
@@ -15,6 +17,9 @@ from app.repositories.patient_repository import get_supabase_admin
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["family"])
+
+ALLOWED_PHOTO_MIMES = {"image/jpeg", "image/png", "image/webp"}
+ALLOWED_AUDIO_MIMES = {"audio/webm", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav"}
 
 
 class FamilyMemberCreate(BaseModel):
@@ -26,7 +31,11 @@ class FamilyMemberCreate(BaseModel):
     voice_bucket: str | None = None
     voice_path: str | None = None
     contact_phone: str | None = Field(default=None, max_length=40)
+    contact_email: str | None = Field(default=None, max_length=254)
     contact_label: str | None = Field(default=None, max_length=120)
+    contact_verified: bool = False
+    allow_video_call: bool = False
+    allow_voice_message: bool = True
     is_visible: bool = True
     sort_order: int = 0
 
@@ -40,9 +49,19 @@ class FamilyMemberUpdate(BaseModel):
     voice_bucket: str | None = None
     voice_path: str | None = None
     contact_phone: str | None = Field(default=None, max_length=40)
+    contact_email: str | None = Field(default=None, max_length=254)
     contact_label: str | None = Field(default=None, max_length=120)
+    contact_verified: bool | None = None
+    allow_video_call: bool | None = None
+    allow_voice_message: bool | None = None
     is_visible: bool | None = None
     sort_order: int | None = None
+
+
+class FamilyMediaUploadIntentRequest(BaseModel):
+    media_kind: Literal["photo", "voice"]
+    filename: str = Field(min_length=1, max_length=180)
+    mime_type: str = Field(min_length=3, max_length=120)
 
 
 class HelpRequestCreate(BaseModel):
@@ -53,8 +72,12 @@ class HelpRequestUpdate(BaseModel):
     status: str = Field(pattern="^(open|acknowledged|resolved)$")
 
 
-def _sign_asset(sb: Any, bucket: str | None, path: str | None) -> str | None:
-    if not bucket or not path:
+def _sign_asset(sb: Any, patient_id: str, bucket: str | None, path: str | None) -> str | None:
+    if bucket not in {"memory-originals", "memory-thumbnails", "voice-recordings"} or not path:
+        return None
+    parts = path.split("/")
+    if (len(parts) < 4 or parts[:3] != ["patient", patient_id, "family"]
+            or any(part in {"", ".", ".."} for part in parts) or any(c in path for c in ("\\", "%", "?", "#"))):
         return None
     try:
         res = sb.storage.from_(bucket).create_signed_url(path, 900)
@@ -86,11 +109,49 @@ def list_family_members_caregiver(
     return [
         {
             **row,
-            "photo_url": _sign_asset(sb, row.get("photo_bucket"), row.get("photo_path")),
-            "voice_url": _sign_asset(sb, row.get("voice_bucket"), row.get("voice_path")),
+            "photo_url": _sign_asset(sb, patient_id, row.get("photo_bucket"), row.get("photo_path")),
+            "voice_url": _sign_asset(sb, patient_id, row.get("voice_bucket"), row.get("voice_path")),
         }
         for row in rows
     ]
+
+
+@router.post("/patients/{patient_id}/family/upload-intent")
+def create_family_upload_intent(
+    patient_id: str,
+    payload: FamilyMediaUploadIntentRequest,
+    _access: dict = Depends(require_patient_access),
+):
+    mime = payload.mime_type.split(";")[0].strip().lower()
+    if payload.media_kind == "photo":
+        if mime not in ALLOWED_PHOTO_MIMES:
+            raise AppError(400, "UNSUPPORTED_MEDIA_TYPE", "Photo must be JPEG, PNG, or WebP.")
+        bucket = "memory-originals"
+    else:
+        if mime not in ALLOWED_AUDIO_MIMES:
+            raise AppError(400, "UNSUPPORTED_MEDIA_TYPE", "Audio must be WebM, MP4, MP3, OGG, or WAV.")
+        bucket = "voice-recordings"
+
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]+", "-", payload.filename.strip())[:80] or "upload"
+    storage_path = f"patient/{patient_id}/family/{uuid4()}-{safe_name}"
+
+    sb = get_supabase_admin()
+    try:
+        signed = sb.storage.from_(bucket).create_signed_upload_url(storage_path)
+    except Exception as exc:
+        logger.warning("family signed upload failed: %s", type(exc).__name__)
+        raise AppError(500, "UPLOAD_INTENT_FAILED", "Could not prepare media upload.") from exc
+
+    upload_url = signed.get("signedURL") or signed.get("signedUrl") or signed.get("signed_url")
+    if not upload_url:
+        raise AppError(500, "UPLOAD_INTENT_FAILED", "Storage did not return an upload URL.")
+
+    return {
+        "bucket": bucket,
+        "path": storage_path,
+        "upload_url": upload_url,
+        "token": signed.get("token"),
+    }
 
 
 @router.post("/patients/{patient_id}/family", status_code=status.HTTP_201_CREATED)
@@ -111,7 +172,11 @@ def create_family_member(
         "voice_bucket": payload.voice_bucket,
         "voice_path": payload.voice_path,
         "contact_phone": payload.contact_phone.strip() if payload.contact_phone else None,
+        "contact_email": payload.contact_email.strip() if payload.contact_email else None,
         "contact_label": payload.contact_label.strip() if payload.contact_label else None,
+        "contact_verified": payload.contact_verified,
+        "allow_video_call": payload.allow_video_call,
+        "allow_voice_message": payload.allow_voice_message,
         "is_visible": payload.is_visible,
         "sort_order": payload.sort_order,
         "created_by": current_user.id,
@@ -122,8 +187,8 @@ def create_family_member(
     created = res.data[0]
     return {
         **created,
-        "photo_url": _sign_asset(sb, created.get("photo_bucket"), created.get("photo_path")),
-        "voice_url": _sign_asset(sb, created.get("voice_bucket"), created.get("voice_path")),
+        "photo_url": _sign_asset(sb, patient_id, created.get("photo_bucket"), created.get("photo_path")),
+        "voice_url": _sign_asset(sb, patient_id, created.get("voice_bucket"), created.get("voice_path")),
     }
 
 
@@ -150,8 +215,8 @@ def update_family_member(
     updated = res.data[0]
     return {
         **updated,
-        "photo_url": _sign_asset(sb, updated.get("photo_bucket"), updated.get("photo_path")),
-        "voice_url": _sign_asset(sb, updated.get("voice_bucket"), updated.get("voice_path")),
+        "photo_url": _sign_asset(sb, patient_id, updated.get("photo_bucket"), updated.get("photo_path")),
+        "voice_url": _sign_asset(sb, patient_id, updated.get("voice_bucket"), updated.get("voice_path")),
     }
 
 
@@ -197,15 +262,14 @@ def get_patient_session_family(
         logger.warning("session family_members query failed: %s", type(exc).__name__)
         rows = []
 
-    mem_res = (
-        sb.table("memories")
-        .select("id, title, people_notes, caption, story_text")
-        .eq("patient_id", patient_id)
-        .eq("approval_status", "approved")
-        .limit(50)
-        .execute()
-    )
-    approved_memories = mem_res.data or []
+    scope = session_collection_memory_ids(sb, session_row)
+    approved_memories = []
+    if scope != set():
+        query = (sb.table("memories").select("id,title,people_notes,caption,story_text")
+                 .eq("patient_id", patient_id).eq("approval_status", "approved"))
+        if scope is not None:
+            query = query.in_("id", sorted(scope))
+        approved_memories = query.limit(50).execute().data or []
 
     members = []
     for row in rows:
@@ -224,20 +288,78 @@ def get_patient_session_family(
                 if name_lower in haystack:
                     related.append({"id": m["id"], "title": m["title"]})
 
+        allow_voice = row.get("allow_voice_message", True) is not False
         members.append(
             {
                 "id": row["id"],
                 "preferred_name": row["preferred_name"],
                 "relationship": row["relationship"],
                 "introduction": row.get("introduction") or "",
-                "photo_url": _sign_asset(sb, row.get("photo_bucket"), row.get("photo_path")),
-                "voice_url": _sign_asset(sb, row.get("voice_bucket"), row.get("voice_path")),
+                "photo_url": _sign_asset(sb, patient_id, row.get("photo_bucket"), row.get("photo_path")),
+                "voice_url": (
+                    _sign_asset(sb, patient_id, row.get("voice_bucket"), row.get("voice_path"))
+                    if allow_voice
+                    else None
+                ),
                 "contact_phone": row.get("contact_phone"),
+                "contact_email": row.get("contact_email"),
                 "contact_label": row.get("contact_label"),
+                "contact_verified": bool(row.get("contact_verified", False)),
+                "allow_video_call": bool(row.get("allow_video_call", False)),
+                "allow_voice_message": allow_voice,
                 "related_memories": related[:5],
             }
         )
 
+    return {"members": members}
+
+
+@router.get("/patients/{patient_id}/family/patient-view")
+def get_patient_dashboard_family(
+    patient_id: str,
+    _access: dict = Depends(require_patient_access),
+):
+    """Return ONLY caregiver-approved visible family profiles for the authenticated /patient dashboard."""
+    sb = get_supabase_admin()
+    try:
+        fam_res = (
+            sb.table("family_members")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .eq("is_visible", True)
+            .order("sort_order")
+            .order("created_at")
+            .execute()
+        )
+        rows = fam_res.data or []
+    except Exception as exc:
+        logger.warning("patient-view family_members query failed: %s", type(exc).__name__)
+        rows = []
+
+    members = []
+    for row in rows:
+        allow_voice = row.get("allow_voice_message", True) is not False
+        members.append(
+            {
+                "id": row["id"],
+                "preferred_name": row["preferred_name"],
+                "relationship": row["relationship"],
+                "introduction": row.get("introduction") or "",
+                "photo_url": _sign_asset(sb, patient_id, row.get("photo_bucket"), row.get("photo_path")),
+                "voice_url": (
+                    _sign_asset(sb, patient_id, row.get("voice_bucket"), row.get("voice_path"))
+                    if allow_voice
+                    else None
+                ),
+                "contact_phone": row.get("contact_phone"),
+                "contact_email": row.get("contact_email"),
+                "contact_label": row.get("contact_label"),
+                "contact_verified": bool(row.get("contact_verified", False)),
+                "allow_video_call": bool(row.get("allow_video_call", False)),
+                "allow_voice_message": allow_voice,
+                "related_memories": [],
+            }
+        )
     return {"members": members}
 
 

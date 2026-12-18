@@ -5,6 +5,7 @@ import { useAuth } from '../../features/auth/useAuth';
 import { usePatientsQuery } from '../../features/caregiver/patient-profile/usePatients';
 import { useHelpRequestsQuery, useNotificationsQuery } from '../../lib/api/hooks';
 import { CaregiverHeader } from '../caregiver/CaregiverHeader';
+import { CaregiverIncomingCallBanner } from '../caregiver/CaregiverIncomingCallBanner';
 import { CaregiverSidebar } from '../caregiver/CaregiverSidebar';
 import { MobileBottomNav } from '../caregiver/MobileBottomNav';
 import { MobileNavigationDrawer } from '../caregiver/MobileNavigationDrawer';
@@ -60,6 +61,7 @@ export function CaregiverLayout() {
         />
 
         <main className="cg-main">
+          <CaregiverIncomingCallBanner patientId={activeId} />
           <Outlet />
         </main>
       </div>

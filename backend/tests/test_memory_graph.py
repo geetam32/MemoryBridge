@@ -182,6 +182,9 @@ class InMemoryGraphRepo:
     def list_sources_for_node(self, patient_id: str, node_id: str):
         return [s for s in self.sources if s["patient_id"] == patient_id and s.get("node_id") == node_id]
 
+    def list_patient_memory_sources(self, patient_id: str):
+        return [s for s in self.sources if s["patient_id"] == patient_id]
+
     def delete_sources_for_memory(self, patient_id: str, memory_id: str):
         self.sources = [
             s for s in self.sources
@@ -306,7 +309,7 @@ def test_unverified_entities_excluded_from_voice_context():
     )
     ctx = svc.retrieve_verified_context(patient_id="patient-1", query="Daughter Priya Stranger")
     names = [e["name"] for e in ctx["entities"]]
-    assert "Verified Daughter Priya" in names
+    assert "Verified Daughter Priya" not in names
     assert "Unverified Stranger" not in names
 
 
@@ -393,3 +396,56 @@ def test_edges_inverse_and_export_formats():
     assert "Anita" in csv_text
     gml_text, _, _ = svc.export_graph(user_id="user-1", patient_id="patient-1", fmt="graphml")
     assert "<graphml" in gml_text
+
+def test_patient_graph_requires_current_independent_evidence():
+    svc, repo = _make_service()
+    patient = "patient-1"
+    n = repo.create_node({
+        "patient_id": patient, "entity_type": "person", "name": "Suresh",
+        "description": "Your uncle", "verification_status": "verified",
+    })
+    def add_evidence(memory_id, excerpt):
+        repo.add_source({"patient_id": patient, "node_id": n["id"],
+                         "source_memory_id": memory_id, "evidence_text": excerpt})
+
+    assert svc.patient_evidence_graph(patient)[0] == []
+    add_evidence("mem-1", "Suresh")
+    nodes, _ = svc.patient_evidence_graph(patient)
+    assert nodes[0]["name"] == "Suresh"
+    assert nodes[0]["description"] == ""
+    assert svc.patient_evidence_graph("patient-2")[0] == []
+
+    second = repo.memories[1]
+    second.update(people_notes="Suresh", approval_status="approved")
+    add_evidence("mem-2", "Suresh")
+    repo.memories[0]["approval_status"] = "pending_review"
+    assert svc.patient_evidence_graph(patient)[0][0]["name"] == "Suresh"
+    second["approval_status"] = "rejected"
+    assert svc.patient_evidence_graph(patient)[0] == []
+    second.update(approval_status="approved", people_notes="Anand")
+    assert svc.patient_evidence_graph(patient)[0] == []
+    second.update(patient_id="patient-2", people_notes="Suresh")
+    assert svc.patient_evidence_graph(patient)[0] == []
+
+def test_patient_graph_hides_an_edge_without_current_evidence_for_the_relationship():
+    svc, repo = _make_service()
+    patient = "patient-1"
+    memory = repo.memories[0]
+    memory["story_text"] = "Suresh VISITED Vijayawada"
+    node_ids = []
+    for name, entity in (("Suresh", "person"), ("Vijayawada", "place")):
+        node = repo.create_node({"patient_id": patient, "entity_type": entity,
+                                 "name": name, "verification_status": "verified"})
+        node_ids.append(node["id"])
+        repo.add_source({"patient_id": patient, "node_id": node["id"],
+                         "source_memory_id": memory["id"], "evidence_text": name})
+    edge = repo.create_edge({"patient_id": patient, "source_node_id": node_ids[0], "target_node_id": node_ids[1],
+                             "verification_status": "verified", "relationship_type": "VISITED"})
+    repo.add_source({"patient_id": patient, "edge_id": edge["id"],
+                     "source_memory_id": memory["id"], "evidence_text": memory["story_text"]})
+    assert len(svc.patient_evidence_graph(patient)[1]) == 1
+    repo.edges[edge["id"]]["verification_status"] = "conflicting"
+    assert svc.patient_evidence_graph(patient)[1] == []
+    repo.edges[edge["id"]]["verification_status"] = "verified"
+    memory["story_text"] = "Suresh did not visit Vijayawada"
+    assert svc.patient_evidence_graph(patient)[1] == []

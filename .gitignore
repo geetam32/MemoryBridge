@@ -12,6 +12,7 @@ __pycache__/
 .env.*
 *.env
 *.env.*
+!backend/.env.integration-test.example
 *.env.txt
 *env.txt
 memorybridgebackend.env.txt

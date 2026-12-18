@@ -203,6 +203,11 @@ class MemoryGraphRepository:
         res = self.sb.table("memory_graph_sources").insert(payload).execute()
         return res.data[0]
 
+    def list_patient_memory_sources(self, patient_id: str) -> list[dict[str, Any]]:
+        result = (self.sb.table("memory_graph_sources").select("*").eq("patient_id", patient_id)
+                  .not_.is_("source_memory_id", "null").limit(1000).execute())
+        return result.data or []
+
     def list_sources_for_node(self, patient_id: str, node_id: str) -> list[dict[str, Any]]:
         res = (
             self.sb.table("memory_graph_sources")

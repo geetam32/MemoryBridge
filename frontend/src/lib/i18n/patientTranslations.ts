@@ -89,6 +89,34 @@ export interface PatientTranslationSet {
   noFamilyDesc: string;
   backToFamily: string;
 
+  // Celebrations
+  todaysCelebrationsTitle: string;
+  upcomingCelebrationsTitle: string;
+  playFamilyMessage: string;
+  pauseFamilyMessage: string;
+  hearAnnouncement: string;
+  inDaysLabel: string;
+  tomorrowLabel: string;
+
+  // Family Connections & Video Calling
+  listenToMessage: string;
+  videoCall: string;
+  callUnavailable: string;
+  callStateCalling: string;
+  callStateRinging: string;
+  callStateConnected: string;
+  callStateDeclined: string;
+  callStateUnavailable: string;
+  callStateEnded: string;
+  callStateFailed: string;
+  endCall: string;
+  muteMic: string;
+  unmuteMic: string;
+  turnOffCamera: string;
+  turnOnCamera: string;
+  cameraPermissionHint: string;
+  cameraPermissionDenied: string;
+
   // Guided Memory Journey
   journeyTitle: string;
   journeyStep: string;
@@ -227,6 +255,30 @@ export const patientTranslations: Record<PatientLanguage, PatientTranslationSet>
     noFamilyTitle: 'Family profiles will appear here when ready.',
     noFamilyDesc: 'Your caregiver can add family photos and introductions.',
     backToFamily: 'Back to My Family',
+    todaysCelebrationsTitle: "Today's Celebrations",
+    upcomingCelebrationsTitle: 'Upcoming Celebrations',
+    playFamilyMessage: 'Play Family Message',
+    pauseFamilyMessage: 'Pause Message',
+    hearAnnouncement: 'Hear Announcement',
+    inDaysLabel: 'In {days} days',
+    tomorrowLabel: 'Tomorrow',
+    listenToMessage: 'Listen to Message',
+    videoCall: 'Video Call',
+    callUnavailable: 'Video call not set up',
+    callStateCalling: 'Calling...',
+    callStateRinging: 'Ringing...',
+    callStateConnected: 'Connected',
+    callStateDeclined: 'Could not answer right now',
+    callStateUnavailable: 'Not available right now',
+    callStateEnded: 'Call Ended',
+    callStateFailed: 'Connection lost. Please try again.',
+    endCall: 'End Call',
+    muteMic: 'Mute',
+    unmuteMic: 'Unmute',
+    turnOffCamera: 'Camera Off',
+    turnOnCamera: 'Camera On',
+    cameraPermissionHint: 'Please allow your camera and microphone so your family can see and hear you.',
+    cameraPermissionDenied: 'Camera or microphone access was not allowed. Please check browser permissions and try again.',
 
     journeyTitle: 'Guided Memory Journey',
     journeyStep: 'Step',
@@ -362,6 +414,30 @@ export const patientTranslations: Record<PatientLanguage, PatientTranslationSet>
     noFamilyTitle: 'సిద్ధమైనప్పుడు కుటుంబ వివరాలు ఇక్కడ కనిపిస్తాయి.',
     noFamilyDesc: 'మీ సంరక్షకులు కుటుంబ ఫోటోలు మరియు పరిచయాలను చేర్చగలరు.',
     backToFamily: 'నా కుటుంబానికి తిరిగి వెళ్ళండి',
+    todaysCelebrationsTitle: 'ఈరోజు వేడుకలు',
+    upcomingCelebrationsTitle: 'రాబోయే వేడుకలు',
+    playFamilyMessage: 'కుటుంబ సందేశం వినండి',
+    pauseFamilyMessage: 'సందేశం ఆపండి',
+    hearAnnouncement: 'ప్రకటన వినండి',
+    inDaysLabel: '{days} రోజుల్లో',
+    tomorrowLabel: 'రేపు',
+    listenToMessage: 'సందేశం వినండి',
+    videoCall: 'వీడియో కాల్',
+    callUnavailable: 'వీడియో కాల్ అందుబాటులో లేదు',
+    callStateCalling: 'కాల్ చేస్తోంది...',
+    callStateRinging: 'రింగ్ అవుతోంది...',
+    callStateConnected: 'కనెక్ట్ అయింది',
+    callStateDeclined: 'ఇప్పుడు మాట్లాడలేకపోయారు',
+    callStateUnavailable: 'ప్రస్తుతం అందుబాటులో లేరు',
+    callStateEnded: 'కాల్ ముగిసింది',
+    callStateFailed: 'కనెక్షన్ పోయింది. మళ్ళీ ప్రయత్నించండి.',
+    endCall: 'కాల్ ఆపండి',
+    muteMic: 'మ్యూట్',
+    unmuteMic: 'అన్‌మ్యూట్',
+    turnOffCamera: 'కెమెరా ఆఫ్',
+    turnOnCamera: 'కెమెరా ఆన్',
+    cameraPermissionHint: 'మీ కుటుంబం మిమ్మల్ని చూడటానికి కెమెరా మరియు మైక్రోఫోన్ అనుమతి ఇవ్వండి.',
+    cameraPermissionDenied: 'కెమెరా లేదా మైక్రోఫోన్ అనుమతి ఇవ్వబడలేదు. దయచేసి సెట్టింగ్స్ తనిఖీ చేయండి.',
 
     journeyTitle: 'మార్గదర్శక జ్ఞాపకాల ప్రయాణం',
     journeyStep: 'దశ',
@@ -497,6 +573,30 @@ export const patientTranslations: Record<PatientLanguage, PatientTranslationSet>
     noFamilyTitle: 'Family profiles ready ayyaka ikkada kanipistayi.',
     noFamilyDesc: 'Mee caregiver family photos add cheyagalaru.',
     backToFamily: 'My Family ki vellandi',
+    todaysCelebrationsTitle: 'Eeroju Celebrations',
+    upcomingCelebrationsTitle: 'Upcoming Celebrations',
+    playFamilyMessage: 'Play Family Message',
+    pauseFamilyMessage: 'Pause Message',
+    hearAnnouncement: 'Announcement Vinandi',
+    inDaysLabel: '{days} days lo',
+    tomorrowLabel: 'Repu',
+    listenToMessage: 'Message Vinandi',
+    videoCall: 'Video Call',
+    callUnavailable: 'Video call available ledu',
+    callStateCalling: 'Calling...',
+    callStateRinging: 'Ringing...',
+    callStateConnected: 'Connected',
+    callStateDeclined: 'Ippudu answer cheyalekapoyaru',
+    callStateUnavailable: 'Ippudu available leru',
+    callStateEnded: 'Call Mugisindi',
+    callStateFailed: 'Connection fail aindi. Malli try cheyandi.',
+    endCall: 'Call Aapandi',
+    muteMic: 'Mute',
+    unmuteMic: 'Unmute',
+    turnOffCamera: 'Camera Off',
+    turnOnCamera: 'Camera On',
+    cameraPermissionHint: 'Mee family mimmalni chudadaniki camera & mic permission ivvandi.',
+    cameraPermissionDenied: 'Camera leda mic permission ivvaledu. Browser settings check cheyandi.',
 
     journeyTitle: 'Guided Memory Journey',
     journeyStep: 'Step',

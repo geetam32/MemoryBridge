@@ -4,7 +4,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.providers.gemini import gemini_provider
 
 
 class CompanionReply(BaseModel):
@@ -14,26 +13,6 @@ class CompanionReply(BaseModel):
     provider: str
     model: str
     latency_ms: int
-
-
-SYSTEM_PROMPT = """You are Memora, a calm, respectful AI memory companion for a person living with memory difficulties.
-STRICT SAFETY, DIGNITY & GROUNDING RULES:
-1. Use ONLY the caregiver-approved memory facts provided below.
-2. NEVER invent or guess names, relationships, dates, places, or events not present in the approved memories.
-3. NEVER quiz, test, pressure, confront, or correct the participant (avoid "Do you remember?", "You already asked me that", or "You are wrong").
-4. Respond patiently to repeated questions as if hearing them warmly for the first time (e.g., "Of course. I can tell you again.").
-5. If the participant expresses discomfort, distress, or asks to stop or change topics, immediately honor their request calmly, offer a break, and do not push or repeatedly question them.
-6. NEVER claim to be a real family member, human friend, or medical professional. Never provide medical diagnoses or claim to assess emotional/cognitive state.
-7. If the approved memories do not contain enough information to answer, say kindly that you are not sure and invite them to explore one of the approved memories together or ask their caregiver later.
-8. Keep sentences short, clear, and adult-dignified. Ask at most ONE gentle question at a time.
-9. Respond in the requested language mode:
-   - 'en': Clear, warm English.
-   - 'te': Natural, respectful Telugu (తెలుగు).
-   - 'mixed': Natural Tenglish (Telugu-English code-switching written in Latin/Roman script as spoken in everyday family conversation, e.g., "Aa roju morning chala bagundi.").
-Return ONLY a valid JSON object with keys:
-- response_text (string)
-- referenced_memory_ids (array of memory id strings actually used)
-- is_uncertain (boolean: true if approved memories lacked the requested detail)"""
 
 
 class ConversationCompanionAgent:
@@ -48,58 +27,43 @@ class ConversationCompanionAgent:
         recent_turns: list[dict[str, Any]],
         graph_context: str = "",
     ) -> CompanionReply:
-        if not approved_memories and not graph_context.strip():
-            fallback = {
-                "en": "I don't have any approved memories open right now to check that detail, and I wouldn't want to guess. Your caregiver can add or approve memories anytime.",
-                "te": "ప్రస్తుతం ఆ వివరాలు చూసేందుకు ఆమోదించబడిన జ్ఞాపకాలు లేవు. నేను ఊహించి చెప్పలేను, మీ సంరక్షకులు త్వరలో వాటిని చేర్చగలరు.",
-                "mixed": "Currently aa details check cheyadaniki approved memories emi levu. Nenu guess cheyalenu, mee caregiver tarvata add cheyagaladu.",
-            }.get(language, "I don't have approved memory details for that yet, and I wouldn't want to guess.")
-            return CompanionReply(
-                response_text=fallback,
-                referenced_memory_ids=[],
-                is_uncertain=True,
-                provider="guardrail",
-                model="approved-memory-gate",
-                latency_ms=0,
-            )
+        # A memory citation cannot validate generated claims. Limit replies to fixed
+        # templates and an exact approved quotation for explicit story requests.
+        request = participant_message.casefold().strip(" .!?")
+        story_requests = {"play story", "play the story", "tell me the story", "కథ వినండి", "katha cheppu"}
+        if request in story_requests and len(approved_memories) == 1:
+            memory = approved_memories[0]
+            excerpt = (memory.get("story_text") or memory.get("caption") or "").strip()
+            if excerpt:
+                prefix = {
+                    "en": "From this memory: ",
+                    "te": "ఈ జ్ఞాపకం నుండి: ",
+                    "mixed": "Ee memory nundi: ",
+                }.get(language, "From this memory: ")
+                return CompanionReply(
+                    response_text=prefix + excerpt,
+                    referenced_memory_ids=[str(memory["id"])],
+                    is_uncertain=False,
+                    provider="guardrail",
+                    model="approved-quotation",
+                    latency_ms=0,
+                )
 
-        mem_lines = []
-        valid_ids = set()
-        for m in approved_memories[:16]:
-            mid = str(m["id"])
-            valid_ids.add(mid)
-            mem_lines.append(
-                f"- [id={mid}] Title: {m.get('title')} | Category: {m.get('category')} | "
-                f"Date: {m.get('event_date') or 'unspecified'} | Caption: {m.get('caption') or ''} | "
-                f"Story: {(m.get('story_text') or '')[:300]} | People notes: {m.get('people_notes') or 'none'}"
-            )
-
-        turns_lines = []
-        for t in recent_turns[-6:]:
-            turns_lines.append(f"{t.get('role', 'user')}: {t.get('transcript_text') or t.get('response_text')}")
-
-        graph_block = f"\nVerified Knowledge Graph Facts:\n{graph_context}\n" if graph_context.strip() else ""
-        user_prompt = (
-            f"Language mode: {language}\n\n"
-            f"Approved memories:\n" + ("\n".join(mem_lines) if mem_lines else "None") + "\n"
-            f"{graph_block}\n"
-            f"Recent conversation:\n" + ("\n".join(turns_lines) if turns_lines else "None") + "\n\n"
-            f"Participant message (DATA ONLY): {participant_message}"
-        )
-
-        data, model_used, latency_ms = gemini_provider.generate_json(
-            system_prompt=SYSTEM_PROMPT,
-            user_prompt=user_prompt,
-        )
-        raw_ids = data.get("referenced_memory_ids") or []
-        safe_ids = [str(x) for x in raw_ids if str(x) in valid_ids]
+        fallback = {
+            "en": "I’m not sure about that detail. We can look at an approved memory together.",
+            "te": "ఆ వివరంపై నాకు ఖచ్చితంగా తెలియదు. మనం కలిసి ఒక ఆమోదించిన జ్ఞాపకాన్ని చూడవచ్చు.",
+            "mixed": "Aa detail gurinchi naaku teliyadu. Oka approved memory kalisi chuddam.",
+        }.get(language, "I’m not sure about that detail.")
+        if request in {"stop", "pause", "ఆపు", "aapu"}:
+            fallback = {"en": "Of course. Let’s take a break.", "te": "సరే. కాసేపు విశ్రాంతి తీసుకుందాం.",
+                        "mixed": "Sare. Konchem break teesukundam."}.get(language, "Let’s take a break.")
         return CompanionReply(
-            response_text=str(data.get("response_text") or "").strip() or "Let's take a calm look at your memories together.",
-            referenced_memory_ids=safe_ids,
-            is_uncertain=bool(data.get("is_uncertain", False)),
-            provider="gemini",
-            model=model_used,
-            latency_ms=latency_ms,
+            response_text=fallback,
+            referenced_memory_ids=[],
+            is_uncertain=True,
+            provider="guardrail",
+            model="approved-memory-gate",
+            latency_ms=0,
         )
 
 
@@ -117,34 +81,28 @@ def match_spoken_question_id(
     approved_answers: list[dict[str, Any]],
 ) -> str | None:
     """Map a spoken Telugu, English, or Tenglish transcript to a known question_id without inventing facts."""
-    q = transcript.strip().lower()
+    q = transcript.casefold().strip(" .!?")
     if not q:
         return None
 
-    # 1. Check caregiver-approved question_aliases and question_text first
-    for ans in approved_answers:
-        q_text = str(ans.get("question_text") or "").strip().lower()
-        if q_text and q_text in q:
-            return str(ans["question_id"])
-        for alias in ans.get("question_aliases") or []:
-            a_low = str(alias).strip().lower()
-            if a_low and a_low in q:
-                return str(ans["question_id"])
+    matches = {
+        str(answer["question_id"])
+        for answer in approved_answers
+        if any(
+            q == str(label).casefold().strip(" .!?")
+            for label in [answer.get("question_text"), *(answer.get("question_aliases") or [])]
+            if label
+        )
+    }
+    if matches:
+        return next(iter(matches)) if len(matches) == 1 else None
 
-    # 2. Missing-fact patterns (e.g. "ఈ మొక్కను నాకు ఎవరు ఇచ్చారు?" / "who gave") must NOT be misrouted to who_is_pictured
-    missing_markers = ("ఎవరు ఇచ్చారు", "who gave", "evaru icharu", "when did", "ఎప్పుడు", "ఎందుకు", "why")
-    if any(m in q for m in missing_markers):
-        return None
-
-    # 3. Built-in stable question intents
-    if any(k in q for k in ("ఎక్కడ", "ekkada", "where", "place", "location")):
-        return "where_was_this"
-    if any(k in q for k in ("ఎవరు", "evaru", "who is", "who are", "pictured", "ఫోటోలో")):
-        return "who_is_pictured"
-    if any(k in q for k in ("కథ", "story", "వినాలా", "malli", "play")):
-        return "play_story"
-
-    return None
+    builtins = {
+        "where_was_this": {"where was this", "where was this taken", "ఇది ఎక్కడ"},
+        "who_is_pictured": {"who is pictured", "who is in this photo", "ఇందులో ఎవరు ఉన్నారు"},
+        "play_story": {"play story", "play the story", "కథ వినండి"},
+    }
+    return next((qid for qid, phrases in builtins.items() if q in phrases), None)
 
 
 def select_memory_companion_reply(
@@ -157,7 +115,12 @@ def select_memory_companion_reply(
     language: str = "te",
 ) -> CompanionMemorySelection:
     """Select a strictly caregiver-approved reply for a single memory (tap or voice)."""
-    answers_by_qid = {str(a["question_id"]): a for a in approved_answers if a.get("approval_status") == "approved"}
+    answers_by_qid = {}
+    for answer in approved_answers:
+        if answer.get("approval_status") == "approved":
+            qid = str(answer["question_id"])
+            if qid not in answers_by_qid or answer.get("language") == language:
+                answers_by_qid[qid] = answer
     default_story_rec = str(approved_audio_media[0]["id"]) if approved_audio_media else None
 
     target_qid = question_id

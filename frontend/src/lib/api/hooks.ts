@@ -626,12 +626,52 @@ export interface ApiFamilyMember {
   preferred_name: string;
   relationship: string;
   introduction: string;
+  photo_bucket?: string | null;
+  photo_path?: string | null;
+  voice_bucket?: string | null;
+  voice_path?: string | null;
   photo_url?: string | null;
   voice_url?: string | null;
   contact_phone?: string | null;
+  contact_email?: string | null;
   contact_label?: string | null;
+  contact_verified?: boolean;
+  allow_video_call?: boolean;
+  allow_voice_message?: boolean;
   is_visible: boolean;
   sort_order: number;
+}
+
+export interface SignedUploadIntent {
+  bucket: string;
+  path: string;
+  upload_url: string;
+  token?: string | null;
+}
+
+export async function uploadAssetViaIntent(
+  endpoint: string,
+  mediaKind: 'photo' | 'voice',
+  file: File,
+): Promise<{ bucket: string; path: string }> {
+  const mime = file.type || (mediaKind === 'photo' ? 'image/jpeg' : 'audio/webm');
+  const intent = await apiRequest<SignedUploadIntent>(endpoint, {
+    method: 'POST',
+    body: JSON.stringify({
+      media_kind: mediaKind,
+      filename: file.name || (mediaKind === 'photo' ? 'photo.jpg' : 'voice.webm'),
+      mime_type: mime,
+    }),
+  });
+  const putRes = await fetch(intent.upload_url, {
+    method: 'PUT',
+    headers: { 'Content-Type': mime },
+    body: file,
+  });
+  if (!putRes.ok) {
+    throw new Error(`Storage upload failed (${putRes.status}).`);
+  }
+  return { bucket: intent.bucket, path: intent.path };
 }
 
 export function useFamilyMembersQuery(patientId: string | null) {
@@ -649,8 +689,16 @@ export function useCreateFamilyMemberMutation(patientId: string | null) {
       preferred_name: string;
       relationship: string;
       introduction?: string;
+      photo_bucket?: string | null;
+      photo_path?: string | null;
+      voice_bucket?: string | null;
+      voice_path?: string | null;
       contact_phone?: string;
+      contact_email?: string;
       contact_label?: string;
+      contact_verified?: boolean;
+      allow_video_call?: boolean;
+      allow_voice_message?: boolean;
       is_visible?: boolean;
     }) =>
       apiRequest<ApiFamilyMember>(`/api/v1/patients/${patientId}/family`, {
@@ -666,7 +714,26 @@ export function useCreateFamilyMemberMutation(patientId: string | null) {
 export function useUpdateFamilyMemberMutation(patientId: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ memberId, ...payload }: { memberId: string; preferred_name?: string; relationship?: string; introduction?: string; contact_phone?: string; contact_label?: string; is_visible?: boolean }) =>
+    mutationFn: ({
+      memberId,
+      ...payload
+    }: {
+      memberId: string;
+      preferred_name?: string;
+      relationship?: string;
+      introduction?: string;
+      photo_bucket?: string | null;
+      photo_path?: string | null;
+      voice_bucket?: string | null;
+      voice_path?: string | null;
+      contact_phone?: string | null;
+      contact_email?: string | null;
+      contact_label?: string | null;
+      contact_verified?: boolean;
+      allow_video_call?: boolean;
+      allow_voice_message?: boolean;
+      is_visible?: boolean;
+    }) =>
       apiRequest<ApiFamilyMember>(`/api/v1/patients/${patientId}/family/${memberId}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
@@ -821,5 +888,107 @@ export function useDeleteCompanionAnswerMutation(patientId: string | null) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['companion-answers', patientId] });
     },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Family Celebrations & Video Calls
+// ---------------------------------------------------------------------------
+
+export function useCelebrationsQuery(patientId: string | null) {
+  const localToday = new Date().toLocaleDateString('en-CA');
+  return useQuery({
+    queryKey: ['celebrations', patientId, localToday],
+    queryFn: () =>
+      apiRequest<import('../../types').FamilyCelebration[]>(
+        `/api/v1/patients/${patientId}/celebrations?today=${encodeURIComponent(localToday)}`,
+      ),
+    enabled: Boolean(patientId),
+  });
+}
+
+export function useCreateCelebrationMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      event_type: import('../../types').CelebrationEventType;
+      custom_event_label?: string | null;
+      person_name: string;
+      relationship: string;
+      event_date: string;
+      is_recurring_annual?: boolean;
+      photo_bucket?: string | null;
+      photo_path?: string | null;
+      voice_bucket?: string | null;
+      voice_path?: string | null;
+      reminder_preference?: import('../../types').ReminderPreference;
+      notes?: string;
+      is_approved?: boolean;
+    }) =>
+      apiRequest<import('../../types').FamilyCelebration>(`/api/v1/patients/${patientId}/celebrations`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['celebrations', patientId] });
+    },
+  });
+}
+
+export function useUpdateCelebrationMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      celebrationId,
+      ...payload
+    }: {
+      celebrationId: string;
+      event_type?: import('../../types').CelebrationEventType;
+      custom_event_label?: string | null;
+      person_name?: string;
+      relationship?: string;
+      event_date?: string;
+      is_recurring_annual?: boolean;
+      photo_bucket?: string | null;
+      photo_path?: string | null;
+      voice_bucket?: string | null;
+      voice_path?: string | null;
+      reminder_preference?: import('../../types').ReminderPreference;
+      notes?: string;
+      is_approved?: boolean;
+    }) =>
+      apiRequest<import('../../types').FamilyCelebration>(
+        `/api/v1/patients/${patientId}/celebrations/${celebrationId}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['celebrations', patientId] });
+    },
+  });
+}
+
+export function useDeleteCelebrationMutation(patientId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (celebrationId: string) =>
+      apiRequest(`/api/v1/patients/${patientId}/celebrations/${celebrationId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['celebrations', patientId] });
+    },
+  });
+}
+
+export function useIncomingCallsQuery(patientId: string | null) {
+  return useQuery({
+    queryKey: ['incoming-calls', patientId],
+    queryFn: () =>
+      apiRequest<import('../../types').FamilyCallSession[]>(
+        `/api/v1/patients/${patientId}/calls/incoming`,
+      ),
+    enabled: Boolean(patientId),
+    refetchInterval: 4000,
   });
 }

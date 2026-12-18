@@ -74,5 +74,54 @@ class AgentOrchestrator:
             preferred_language=preferred_language,
         )
 
+    def build_celebration_announcement(
+        self,
+        *,
+        celebration: dict[str, Any],
+        language: str,
+        is_today: bool,
+        days_until: int,
+    ) -> str:
+        """Build a warm, strictly caregiver-grounded celebration announcement without fabricating facts."""
+        person_name = str(celebration.get("person_name") or "").strip()
+        relationship = str(celebration.get("relationship") or "").strip()
+        event_type = str(celebration.get("event_type") or "other")
+        custom_label = str(celebration.get("custom_event_label") or "").strip()
+
+        if language == "te":
+            event_word = {
+                "birthday": "పుట్టినరోజు",
+                "anniversary": "వార్షికోత్సవం",
+            }.get(event_type, custom_label or "ప్రత్యేక దినం")
+            subject = f"మీ {relationship} {person_name}".strip() if relationship else person_name
+            if is_today:
+                return f"ఈరోజు {subject} గారి {event_word}!"
+            if days_until == 1:
+                return f"రేపు {subject} గారి {event_word}."
+            return f"{days_until} రోజుల్లో {subject} గారి {event_word}."
+
+        if language == "mixed":
+            event_word = {
+                "birthday": "birthday",
+                "anniversary": "anniversary",
+            }.get(event_type, custom_label or "special day")
+            subject = f"mee {relationship} {person_name}".strip() if relationship else person_name
+            if is_today:
+                return f"Eeroju {subject} {event_word}!"
+            if days_until == 1:
+                return f"Repu {subject} {event_word}."
+            return f"{days_until} days lo {subject} {event_word}."
+
+        event_word = {
+            "birthday": "birthday",
+            "anniversary": "anniversary",
+        }.get(event_type, custom_label or "special day")
+        subject = f"your {relationship} {person_name}".strip() if relationship else person_name
+        if is_today:
+            return f"Today is {subject}'s {event_word}!"
+        if days_until == 1:
+            return f"Tomorrow is {subject}'s {event_word}."
+        return f"In {days_until} days: {subject}'s {event_word}."
+
 
 orchestrator = AgentOrchestrator()

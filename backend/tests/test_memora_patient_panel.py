@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
-from app.agents.conversation_companion import SYSTEM_PROMPT, conversation_companion_agent
+from app.agents.conversation_companion import conversation_companion_agent
 from app.main import app
 from app.schemas.patient import AccessibilityPreferences
 
@@ -28,11 +28,13 @@ def test_accessibility_preferences_defaults_and_extended_fields():
     assert custom.caregiver_contact_name == "Anitha"
 
 
-def test_companion_system_prompt_has_dementia_safeguards():
-    assert "NEVER quiz" in SYSTEM_PROMPT
-    assert "repeated questions" in SYSTEM_PROMPT
-    assert "NEVER claim to be a real family member" in SYSTEM_PROMPT
-    assert "discomfort, distress" in SYSTEM_PROMPT
+def test_companion_honors_stop_even_with_approved_memories():
+    reply = conversation_companion_agent.respond(
+        participant_message="Stop", language="en",
+        approved_memories=[{"id": "m1", "caption": "An approved story"}], recent_turns=[],
+    )
+    assert "take a break" in reply.response_text
+    assert reply.referenced_memory_ids == []
 
 
 def test_companion_no_memories_returns_guarded_reply():

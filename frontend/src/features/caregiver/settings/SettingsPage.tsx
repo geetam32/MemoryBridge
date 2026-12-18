@@ -1,5 +1,6 @@
 import { LogOut, Shield, UserCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { CaregiverThemeToggle } from '../../../components/caregiver/CaregiverThemeToggle';
 import { PageHeader } from '../../../components/caregiver/PageHeader';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -52,6 +53,13 @@ export function SettingsPage() {
                 Caregiver Interface Language
               </div>
               <LanguageToggle />
+            </div>
+
+            <div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600, marginBottom: '6px' }}>
+                Caregiver Workspace Theme
+              </div>
+              <CaregiverThemeToggle />
             </div>
 
             {activePatient && (

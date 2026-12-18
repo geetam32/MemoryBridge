@@ -71,7 +71,7 @@ export function AsyncErrorBlock({
       role="alert"
       style={{
         background: 'var(--color-danger-bg)',
-        borderColor: '#fecdca',
+        borderColor: 'var(--color-danger-border)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',

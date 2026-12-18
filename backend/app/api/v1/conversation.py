@@ -8,14 +8,15 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile, status
 from postgrest.exceptions import APIError as PostgrestAPIError
 from pydantic import BaseModel, Field
+from postgrest.exceptions import APIError
 
 from app.agents.conversation_companion import (
     CompanionMemorySelection,
     select_memory_companion_reply,
 )
 from app.agents.orchestrator import orchestrator
-from app.api.deps import get_current_user, require_patient_access
-from app.api.v1.sessions import authorize_session_access
+from app.api.deps import get_current_user, require_patient_access, require_patient_owner
+from app.api.v1.sessions import authorize_session_access, session_collection_memory_ids
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import AuthenticatedUser
@@ -32,7 +33,7 @@ BUILTIN_TAP_QUESTIONS = [
 
 
 class SynthesizeRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=2000)
     language: Literal["en", "te", "mixed"] = "en"
 
 
@@ -42,34 +43,19 @@ class TapQuestionRequest(BaseModel):
     request_id: str | None = None
 
 
-def _load_patient_consent_row(sb: Any, patient_id: str) -> dict[str, Any]:
-    """Load patient voice consent, tolerating schemas where migration 006 columns aren't deployed yet."""
+def _speech_consent(sb: Any, patient_id: str) -> dict[str, Any]:
     try:
-        pat_res = (
-            sb.table("patients")
-            .select("id, display_name, preferred_language, accessibility_preferences, speech_cloud_consent")
-            .eq("id", patient_id)
-            .limit(1)
-            .execute()
-        )
-        row = dict(pat_res.data[0]) if pat_res.data else {"id": patient_id, "speech_cloud_consent": False}
-    except PostgrestAPIError as exc:
-        msg = str(exc)
-        if "42703" not in msg and "speech_cloud_consent" not in msg:
-            raise
-        pat_res = (
-            sb.table("patients")
-            .select("id, display_name, preferred_language, accessibility_preferences")
-            .eq("id", patient_id)
-            .limit(1)
-            .execute()
-        )
-        row = dict(pat_res.data[0]) if pat_res.data else {"id": patient_id}
+        result = (sb.table("patients").select("speech_cloud_consent,speech_consent_updated_at")
+                  .eq("id", patient_id).limit(1).execute())
+    except APIError:
+        return {}
+    row = result.data[0] if result.data else {}
+    return row if row.get("speech_cloud_consent") is True else {}
 
-    if "speech_cloud_consent" not in row or row.get("speech_cloud_consent") is None:
-        prefs = row.get("accessibility_preferences") or {}
-        row["speech_cloud_consent"] = bool(prefs.get("allow_cloud_voice", False))
-    return row
+
+def _require_speech_consent(sb: Any, patient_id: str) -> None:
+    if not _speech_consent(sb, patient_id):
+        raise AppError(403, "SPEECH_CONSENT_REQUIRED", "Caregiver consent is required for cloud speech.")
 
 
 def _rank_memories_for_query(memories: list[dict[str, Any]], query: str, limit: int = 16) -> list[dict[str, Any]]:
@@ -96,8 +82,8 @@ def _load_authorized_memory_bundle(
     *,
     session_row: dict[str, Any],
     memory_id: str,
-) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """Verify memory belongs to the session's patient, is approved, and load answers, audio, and patient consent."""
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Load the current approved memory, reviewed answers and uploaded recordings for the visit."""
     patient_id = session_row["patient_id"]
     mem_res = (
         sb.table("memories")
@@ -113,18 +99,9 @@ def _load_authorized_memory_bundle(
     memory = mem_res.data[0]
 
     # If session is scoped to a collection, verify memory belongs to that collection
-    col_id = session_row.get("collection_id")
-    if col_id:
-        col_res = (
-            sb.table("collection_items")
-            .select("memory_id")
-            .eq("collection_id", col_id)
-            .eq("memory_id", memory_id)
-            .limit(1)
-            .execute()
-        )
-        if not col_res.data:
-            raise AppError(403, "MEMORY_OUT_OF_SESSION_SCOPE", "Memory is not part of this session's collection.")
+    scope = session_collection_memory_ids(sb, session_row)
+    if scope is not None and memory_id not in scope:
+        raise AppError(403, "MEMORY_OUT_OF_SESSION_SCOPE", "Memory is not part of this session's collection.")
 
     try:
         ans_res = (
@@ -136,7 +113,9 @@ def _load_authorized_memory_bundle(
             .execute()
         )
         approved_answers = ans_res.data or []
-    except PostgrestAPIError:
+    except APIError as exc:
+        if exc.code not in {"PGRST205", "42P01"}:
+            raise
         approved_answers = []
 
     audio_res = (
@@ -151,8 +130,7 @@ def _load_authorized_memory_bundle(
     )
     approved_audio = audio_res.data or []
 
-    patient_row = _load_patient_consent_row(sb, patient_id)
-    return memory, approved_answers, approved_audio, patient_row
+    return memory, approved_answers, approved_audio
 
 
 def _build_tap_questions(
@@ -218,7 +196,7 @@ def _create_signed_audio_url(sb: Any, bucket: str, path: str, expires_in: int = 
 def _resolve_reply_audio(
     sb: Any,
     *,
-    patient_row: dict[str, Any],
+    patient_id: str,
     memory_id: str,
     selection: CompanionMemorySelection,
     approved_audio: list[dict[str, Any]],
@@ -247,47 +225,54 @@ def _resolve_reply_audio(
                 "audio_mime_type": asset.get("mime_type") or "audio/mpeg",
             }
 
-    # 2. Cached synthesized audio keyed to revision + locale + voice + text hash
-    qid = selection.question_id or selection.reply_type
-    locale = "en-IN" if language == "en" else (settings.AZURE_SPEECH_LOCALE or "te-IN")
-    voice_name = (
-        "en-IN-NeerjaNeural" if language == "en" else (settings.AZURE_SPEECH_VOICE or "te-IN-ShrutiNeural")
-    )
-    content_hash = hashlib.sha256(
-        f"{memory_id}:{qid}:{selection.answer_revision}:{locale}:{voice_name}:{selection.response_text}".encode("utf-8")
-    ).hexdigest()
-
-    cache_res = (
-        sb.table("companion_audio_cache")
-        .select("*")
-        .eq("memory_id", memory_id)
-        .eq("question_id", qid)
-        .eq("answer_revision", selection.answer_revision)
-        .eq("locale", locale)
-        .eq("voice_name", voice_name)
-        .eq("content_hash", content_hash)
-        .limit(1)
-        .execute()
-    )
-    if cache_res.data:
-        cached = cache_res.data[0]
-        url = _create_signed_audio_url(sb, cached["storage_bucket"], cached["storage_path"])
-        if url:
-            return {
-                "audio_status": "ready",
-                "audio_source": "cached_tts",
-                "audio_url": url,
-                "audio_mime_type": cached.get("mime_type") or "audio/mpeg",
-            }
-
-    # 3. Synthesize if consent is recorded and speech provider is enabled
-    if not patient_row.get("speech_cloud_consent", False):
+    consent = _speech_consent(sb, patient_id)
+    if not consent:
         return {
             "audio_status": "consent_required",
             "audio_source": None,
             "audio_url": None,
             "audio_mime_type": None,
         }
+
+    epoch = consent.get("speech_consent_updated_at")
+    if not epoch:
+        return {"audio_status": "unavailable", "audio_source": None, "audio_url": None, "audio_mime_type": None}
+
+    qid = selection.question_id or selection.reply_type
+    locale = "en-IN" if language == "en" else (settings.AZURE_SPEECH_LOCALE or "te-IN")
+    voice_name = (
+        "en-IN-NeerjaNeural" if language == "en" else (settings.AZURE_SPEECH_VOICE or "te-IN-ShrutiNeural")
+    )
+    content_hash = hashlib.sha256(
+        f"{patient_id}:{memory_id}:{epoch}:{qid}:{selection.answer_revision}:{locale}:{voice_name}:{selection.response_text}".encode("utf-8")
+    ).hexdigest()
+
+    try:
+        cache_res = (
+            sb.table("companion_audio_cache")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .eq("memory_id", memory_id)
+            .eq("question_id", qid)
+            .eq("answer_revision", selection.answer_revision)
+            .eq("locale", locale)
+            .eq("voice_name", voice_name)
+            .eq("content_hash", content_hash)
+            .limit(1)
+            .execute()
+        )
+        if cache_res.data:
+            cached = cache_res.data[0]
+            url = _create_signed_audio_url(sb, cached["storage_bucket"], cached["storage_path"])
+            if url:
+                return {
+                    "audio_status": "ready",
+                    "audio_source": "cached_tts",
+                    "audio_url": url,
+                    "audio_mime_type": cached.get("mime_type") or "audio/mpeg",
+                }
+    except APIError:
+        pass
 
     try:
         tts_bytes, tts_mime, _model, _lat = speech_provider.synthesize(
@@ -297,7 +282,7 @@ def _resolve_reply_audio(
         )
         ext = "wav" if "wav" in tts_mime else "mp3"
         storage_path = (
-            f"patient/{patient_row['id']}/companion/{memory_id}/"
+            f"patient/{patient_id}/companion/{memory_id}/"
             f"{qid}_v{selection.answer_revision}_{content_hash[:12]}.{ext}"
         )
         sb.storage.from_("voice-recordings").upload(
@@ -307,7 +292,7 @@ def _resolve_reply_audio(
         )
         sb.table("companion_audio_cache").insert(
             {
-                "patient_id": patient_row["id"],
+                "patient_id": patient_id,
                 "memory_id": memory_id,
                 "question_id": qid,
                 "answer_revision": selection.answer_revision,
@@ -357,7 +342,7 @@ def open_memory_companion(
         token_query=token,
     )
     sb = get_supabase_admin()
-    memory, approved_answers, approved_audio, _patient = _load_authorized_memory_bundle(
+    memory, approved_answers, approved_audio = _load_authorized_memory_bundle(
         sb, session_row=session_row, memory_id=memory_id
     )
 
@@ -405,7 +390,7 @@ def ask_companion_by_tap(
         token_query=token,
     )
     sb = get_supabase_admin()
-    memory, approved_answers, approved_audio, patient_row = _load_authorized_memory_bundle(
+    memory, approved_answers, approved_audio = _load_authorized_memory_bundle(
         sb, session_row=session_row, memory_id=memory_id
     )
 
@@ -418,7 +403,7 @@ def ask_companion_by_tap(
     )
     audio_meta = _resolve_reply_audio(
         sb,
-        patient_row=patient_row,
+        patient_id=session_row["patient_id"],
         memory_id=memory_id,
         selection=selection,
         approved_audio=approved_audio,
@@ -466,18 +451,12 @@ async def ask_companion_by_voice(
         token_query=token,
     )
     sb = get_supabase_admin()
-    memory, approved_answers, approved_audio, patient_row = _load_authorized_memory_bundle(
+    memory, approved_answers, approved_audio = _load_authorized_memory_bundle(
         sb, session_row=session_row, memory_id=memory_id
     )
 
-    if not patient_row.get("speech_cloud_consent", False):
-        raise AppError(
-            status_code=403,
-            code="SPEECH_CONSENT_REQUIRED",
-            message="Caregiver consent is required before sending microphone audio to cloud speech services.",
-        )
-
     audio_bytes = await audio.read()
+    _require_speech_consent(sb, session_row["patient_id"])
     mime_type = audio.content_type or "audio/webm"
     tap_questions = _build_tap_questions(memory, approved_answers, approved_audio, language)
 
@@ -536,7 +515,7 @@ async def ask_companion_by_voice(
     )
     audio_meta = _resolve_reply_audio(
         sb,
-        patient_row=patient_row,
+        patient_id=session_row["patient_id"],
         memory_id=memory_id,
         selection=selection,
         approved_audio=approved_audio,
@@ -589,19 +568,11 @@ async def conversation_turn(
     patient_id = session_row["patient_id"]
     sb = get_supabase_admin()
 
-    patient_row = _load_patient_consent_row(sb, patient_id)
-    speech_consent = bool(patient_row.get("speech_cloud_consent", False))
-
     transcript = (text or "").strip()
     stt_info = None
     if audio is not None:
-        if not speech_consent:
-            raise AppError(
-                status_code=403,
-                code="SPEECH_CONSENT_REQUIRED",
-                message="Caregiver consent is required before sending microphone audio to cloud speech services.",
-            )
         audio_bytes = await audio.read()
+        _require_speech_consent(sb, patient_id)
         mime_type = audio.content_type or "audio/webm"
         transcript, stt_provider, stt_model, stt_latency = speech_provider.transcribe(
             audio_bytes=audio_bytes,
@@ -618,40 +589,24 @@ async def conversation_turn(
         .eq("patient_id", patient_id)
         .eq("approval_status", "approved")
     )
+    scope = session_collection_memory_ids(sb, session_row)
+    if scope:
+        mem_query = mem_query.in_("id", sorted(scope))
     if memory_id:
         mem_query = mem_query.eq("id", memory_id)
-    all_approved_memories = mem_query.order("event_date", desc=True).limit(50).execute().data or []
+    all_approved_memories = (
+        [] if scope == set() else (mem_query.order("event_date", desc=True).limit(50).execute().data or [])
+    )
     approved_memories = _rank_memories_for_query(all_approved_memories, transcript, limit=16)
 
-    turns_res = (
-        sb.table("conversation_turns")
-        .select("role, transcript_text, response_text")
-        .eq("session_id", session_id)
-        .order("created_at", desc=False)
-        .limit(12)
-        .execute()
-    )
-    recent_turns = turns_res.data or []
-
-    graph_context_text = ""
-    try:
-        from app.services.memory_graph_service import MemoryGraphService
-
-        graph_ctx = MemoryGraphService().retrieve_verified_context(
-            patient_id=patient_id,
-            query=transcript,
-            max_items=8,
-        )
-        graph_context_text = graph_ctx.get("context_text", "")
-    except Exception:
-        graph_context_text = ""
+    if memory_id and not approved_memories:
+        raise AppError(404, "MEMORY_NOT_FOUND", "Approved memory not found for this session.")
 
     reply = orchestrator.run_conversation_turn(
         participant_message=transcript,
         language=language,
         approved_memories=approved_memories,
-        recent_turns=recent_turns,
-        graph_context=graph_context_text,
+        recent_turns=[],
     )
 
     sb.table("conversation_turns").insert(
@@ -698,7 +653,8 @@ async def conversation_turn(
     audio_mime = None
     audio_status = "unavailable"
     tts_info = None
-    if synthesize_speech and speech_consent:
+    speech_consent = synthesize_speech and bool(_speech_consent(sb, patient_id))
+    if speech_consent:
         try:
             tts_bytes, tts_mime, tts_model, tts_latency = speech_provider.synthesize(
                 text=reply.response_text,
@@ -709,7 +665,7 @@ async def conversation_turn(
             audio_status = "ready"
             tts_info = {"model": tts_model, "latency_ms": tts_latency}
         except Exception as exc:
-            tts_info = {"error": str(exc)}
+            tts_info = {"error": exc.code if isinstance(exc, AppError) else "TTS_FAILED"}
     elif synthesize_speech and not speech_consent:
         audio_status = "consent_required"
 
@@ -737,7 +693,7 @@ def list_conversation_turns(
     x_session_token: str | None = Header(default=None),
     token: str | None = Query(default=None),
 ):
-    authorize_session_access(
+    session = authorize_session_access(
         session_id=session_id,
         authorization=authorization,
         x_session_token=x_session_token,
@@ -748,6 +704,8 @@ def list_conversation_turns(
         sb.table("conversation_turns")
         .select("*")
         .eq("session_id", session_id)
+        .eq("patient_id", session["patient_id"])
+        .eq("role", "patient")
         .order("created_at", desc=False)
         .execute()
     )
@@ -762,12 +720,13 @@ def synthesize_tts(
     x_session_token: str | None = Header(default=None),
     token: str | None = Query(default=None),
 ):
-    authorize_session_access(
+    session = authorize_session_access(
         session_id=session_id,
         authorization=authorization,
         x_session_token=x_session_token,
         token_query=token,
     )
+    _require_speech_consent(get_supabase_admin(), session["patient_id"])
     tts_bytes, tts_mime, tts_model, tts_latency = speech_provider.synthesize(
         text=payload.text,
         language=payload.language,
@@ -820,8 +779,11 @@ def upsert_companion_answer(
     current_user: AuthenticatedUser = Depends(get_current_user),
 ):
     sb = get_supabase_admin()
-    # Only owner can directly set approved status
-    effective_status = payload.approval_status if access.get("role") == "owner" else "pending_review"
+    is_owner = access.get("role") == "owner"
+    memory = (sb.table("memories").select("id").eq("patient_id", patient_id)
+              .eq("id", memory_id).limit(1).execute())
+    if not memory.data:
+        raise AppError(404, "MEMORY_NOT_FOUND", "Memory not found for this patient.")
     row = {
         "memory_id": memory_id,
         "patient_id": patient_id,
@@ -830,14 +792,19 @@ def upsert_companion_answer(
         "question_aliases": [a.strip() for a in payload.question_aliases if a.strip()],
         "answer_text": payload.answer_text.strip(),
         "language": payload.language,
-        "approval_status": effective_status,
+        "approval_status": payload.approval_status if is_owner else "pending_review",
         "created_by": current_user.id,
     }
-    res = (
-        sb.table("memory_companion_answers")
-        .upsert(row, on_conflict="memory_id,question_id,language")
-        .execute()
-    )
+    table = sb.table("memory_companion_answers")
+    try:
+        if is_owner:
+            res = table.upsert(row, on_conflict="memory_id,question_id,language").execute()
+        else:
+            res = table.insert(row).execute()
+    except APIError as exc:
+        if exc.code == "23505":
+            raise AppError(409, "ANSWER_EXISTS", "Ask the patient owner to update this answer.") from exc
+        raise
     return res.data[0] if res.data else row
 
 
@@ -845,7 +812,7 @@ def upsert_companion_answer(
 def delete_companion_answer(
     patient_id: str,
     answer_id: str,
-    _access: dict = Depends(require_patient_access),
+    _access: dict = Depends(require_patient_owner),
 ):
     sb = get_supabase_admin()
     sb.table("memory_companion_answers").delete().eq("id", answer_id).eq("patient_id", patient_id).execute()

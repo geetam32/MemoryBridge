@@ -21,6 +21,8 @@ import {
 } from '../../../lib/api/hooks';
 import { useActivePatient } from '../patient-profile/useActivePatient';
 
+type VisitMode = 'explore' | 'together' | 'comfort';
+
 export function SessionsPage() {
   const { activePatient, activePatientId, status } = useActivePatient();
   const sessionsQuery = useSessionsQuery(activePatientId);
@@ -30,7 +32,7 @@ export function SessionsPage() {
   const updateSession = useUpdateSessionStatusMutation(activePatientId);
   const createObservation = useCreateObservationMutation(activePatientId);
 
-  const [visitMode,setVisitMode] = useState("together");
+  const [visitMode, setVisitMode] = useState<VisitMode>('together');
   const [sessionTitle, setSessionTitle] = useState('Afternoon Reminiscence');
   const [sessionLang, setSessionLang] = useState<'en' | 'te' | 'mixed'>('en');
   const [collectionId, setCollectionId] = useState<string>('');
@@ -161,11 +163,12 @@ export function SessionsPage() {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
+            <label htmlFor="sess-visit-mode" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 600 }}>
               Visit mode
               <select
+                id="sess-visit-mode"
                 value={visitMode}
-                onChange={(e) => setVisitMode(e.target.value)}
+                onChange={(e) => setVisitMode(e.target.value as VisitMode)}
                 style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
               >
                 <option value="explore">Explore · independent</option>
@@ -180,34 +183,40 @@ export function SessionsPage() {
           </div>
         </form>
 
-        {createdSession && (
-          <div
-            style={{
-              marginTop: '14px',
-              padding: '14px',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--color-mint-green)',
-              border: '1px solid var(--color-border)',
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 700 }}>Patient Experience Ready</div>
-              <div style={{ fontSize: '0.88rem', color: 'var(--color-text-secondary)' }}>
-                Session &ldquo;{createdSession.title}&rdquo; is active.
+        {createdSession && (() => {
+          const launchParams = new URLSearchParams({ mode: visitMode });
+          if (createdSession.patient_access_token) {
+            launchParams.set('token', createdSession.patient_access_token);
+          }
+          return (
+            <div
+              style={{
+                marginTop: '14px',
+                padding: '14px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--color-mint-green)',
+                border: '1px solid var(--color-border)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700 }}>Patient Experience Ready</div>
+                <div style={{ fontSize: '0.88rem', color: 'var(--color-text-secondary)' }}>
+                  Session &ldquo;{createdSession.title}&rdquo; is active ({visitMode} mode).
+                </div>
               </div>
+              <Link to={`/experience/${createdSession.id}?${launchParams.toString()}`}>
+                <Button variant="primary">
+                  Open Patient Experience <ExternalLink size={16} aria-hidden="true" />
+                </Button>
+              </Link>
             </div>
-            <Link to={`/experience/${createdSession.id}${createdSession.patient_access_token ? `?token=${encodeURIComponent(createdSession.patient_access_token)}` : ''}`}>
-              <Button variant="primary">
-                Open Patient Experience <ExternalLink size={16} aria-hidden="true" />
-              </Button>
-            </Link>
-          </div>
-        )}
+          );
+        })()}
       </Card>
 
       <div className="cg-grid-2" style={{ alignItems: 'start' }}>

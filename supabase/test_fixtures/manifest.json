@@ -1,0 +1,86 @@
+{
+  "source_revision": "68cb383",
+  "checksum": "SHA-256 of UTF-8 input with LF newlines",
+  "files": [
+    {
+      "id": "001",
+      "source": "migrations/0001_placeholder.sql",
+      "sha256_lf": "94b5730158db69e4c0c40c780ccc3100b369f84876211188f1a29ba60ab5e477"
+    },
+    {
+      "id": "002",
+      "source": "migrations/001_auth_and_patients.sql",
+      "sha256_lf": "94b61d27928f9f03035cf50ff015e3386dc89a8e8fa0caeddd8cfa6a7141b3b2"
+    },
+    {
+      "id": "003",
+      "source": "migrations/002_memories_media_and_approvals.sql",
+      "sha256_lf": "1a5b8beccd895b22d15e325e3c86b82c0153d7ca31f8914dfa2db74005357c9b"
+    },
+    {
+      "id": "004",
+      "source": "migrations/003_memory_approval_rpcs.sql",
+      "sha256_lf": "fb6ec43e7e1fafe63ca99963786f68fae73538dbbae756f23d4d7c17c5810b2c"
+    },
+    {
+      "id": "005",
+      "source": "migrations/004_sessions_videos_insights_notifications.sql",
+      "sha256_lf": "0de28dde94f7fefaec9bc8e5b224c12f4f78ce490692256d00e3b68a207f9b4f"
+    },
+    {
+      "id": "006",
+      "source": "migrations/005_everyday_care.sql",
+      "sha256_lf": "29a814df302438bb28fef496ba16c1c8dc95059a42354489e818e335d51c4e1a"
+    },
+    {
+      "id": "007",
+      "source": "migrations/005_ffmpeg_memory_films.sql",
+      "sha256_lf": "b562f64f7f01bc9e19420f8eb01effeca324def309a2931c447cbf7a8a9db61b"
+    },
+    {
+      "id": "008",
+      "source": "migrations/006_telugu_voice_companion.sql",
+      "sha256_lf": "2d98b774ceb31301d364b5940017cfec6606dced5395d95a75b3d88d4d82a408"
+    },
+    {
+      "id": "009",
+      "source": "migrations/007_memora_patient_panel.sql",
+      "sha256_lf": "76033fd8626c8ebe5fab5c52ea760281f9f40c5e7207c849e43b911f8328a4c9"
+    },
+    {
+      "id": "010",
+      "source": "migrations/008_memory_knowledge_graph.sql",
+      "sha256_lf": "79ebe218c8c6e56248a57b5f5fff9e89b38890a88e8d5e3da987c061b39736d4"
+    },
+    {
+      "id": "012",
+      "source": "test_fixtures/012_partial_006.sql",
+      "sha256_lf": "2419487991c9f9f33fa3095f0610c76f3900d2af5677b538637094f33f4f6195"
+    },
+    {
+      "id": "013",
+      "source": "test_fixtures/013_verify_partial.sql",
+      "sha256_lf": "a9da7bedd705f58c88e0c817c9c79f240d6693b4409f4ba047eaa4fb4bdfb193"
+    },
+    {
+      "id": "014",
+      "source": "test_fixtures/014_seed_upgrade.sql",
+      "sha256_lf": "b55a3e7181121f406e125d9c8a2a1f392ad4822cd1af5275d563b2635e3be333"
+    },
+    {
+      "id": "020",
+      "source": "test_fixtures/020_security_draft.sql",
+      "sha256_lf": "9f5d06efb6cf33ee1de5417c4aff62cf488f219c984bdd1d69440620f2dddd8e"
+    },
+    {
+      "id": "021",
+      "source": "test_fixtures/021_everyday_prototype.sql",
+      "sha256_lf": "d82b700f2328f0110bfaba7093c2abdac99795a88ef4574ce36ab9f378116181"
+    },
+    {
+      "id": "022",
+      "source": "test_fixtures/022_verify_upgrade.sql",
+      "sha256_lf": "30406088fa67f80e1fe4f4ae0338d77ad44f4192a505393fdbc3bdcfdfcdb510"
+    }
+  ]
+}

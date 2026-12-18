@@ -1245,6 +1245,81 @@ class MemoryGraphService:
             "total": len(top_nodes),
         }
 
+    def patient_evidence_graph(
+        self, patient_id: str, *, collection_id: str | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Project only verified facts with explicit, current, same-patient textual evidence."""
+        nodes = self.repo.list_nodes(patient_id, verification_status="verified", limit=400)
+        edges = self.repo.list_edges(patient_id, verification_status="verified", limit=800)
+        if not nodes or collection_id:
+            # Graph provenance currently has no collection-aware projection.
+            return [], []
+        memories = {
+            m["id"]: m for m in self.repo.list_memories(patient_id, approved_only=True)
+            if m.get("patient_id") == patient_id and m.get("approval_status") == "approved"
+        }
+
+        def normalize(text: str | None) -> str:
+            return " ".join((text or "").casefold().split())
+
+        node_evidence: dict[str, set[str]] = defaultdict(set)
+        edge_evidence: dict[str, set[str]] = defaultdict(set)
+        for source in self.repo.list_patient_memory_sources(patient_id):
+            memory = memories.get(source.get("source_memory_id"))
+            if not memory or source.get("patient_id") != patient_id:
+                continue
+            excerpt = normalize(source.get("evidence_text"))
+            current_text = {
+                normalize(memory.get(field))
+                for field in ("title", "caption", "story_text", "people_notes", "location_text", "group_caption")
+            }
+            if not excerpt or excerpt not in current_text:
+                continue
+            if source.get("node_id") and not source.get("edge_id"):
+                node_evidence[source["node_id"]].add(excerpt)
+            if source.get("edge_id") and not source.get("node_id"):
+                edge_evidence[source["edge_id"]].add(excerpt)
+
+        supported_nodes = []
+        for node in nodes:
+            if node.get("patient_id") != patient_id or node.get("verification_status") != "verified":
+                continue
+            if node["entity_type"] == "memory" and node.get("media_reference_id") not in memories:
+                continue
+            evidence = node_evidence[node["id"]]
+            name = normalize(node["name"])
+            description = normalize(node.get("description"))
+            if not name or name not in evidence:
+                continue
+            supported_nodes.append({
+                "id": node["id"], "entity_type": node["entity_type"], "name": node["name"],
+                "description": (node.get("description") or "") if description in evidence else "",
+                "media_reference_id": node.get("media_reference_id") if node["entity_type"] == "memory" else None,
+            })
+
+        # Multiple distinct descriptions for the same label are ambiguous.
+        descriptions: dict[tuple[str, str], set[str]] = defaultdict(set)
+        for node in supported_nodes:
+            if node["description"]:
+                descriptions[(node["entity_type"], normalize(node["name"]))].add(normalize(node["description"]))
+        supported_nodes = [
+            n for n in supported_nodes if len(descriptions[(n["entity_type"], normalize(n["name"]))]) < 2
+        ]
+        by_id = {n["id"]: n for n in supported_nodes}
+        supported_edges = []
+        for edge in edges:
+            source = by_id.get(edge["source_node_id"])
+            target = by_id.get(edge["target_node_id"])
+            if (not source or not target or edge.get("patient_id") != patient_id
+                    or edge.get("verification_status") != "verified"):
+                continue
+            fact = normalize(f"{source['name']} {edge['relationship_type']} {target['name']}")
+            if fact in edge_evidence[edge["id"]]:
+                supported_edges.append({
+                    key: edge[key] for key in ("id", "source_node_id", "target_node_id", "relationship_type")
+                })
+        return supported_nodes, supported_edges
+
     def retrieve_verified_context(
         self,
         *,
@@ -1253,30 +1328,16 @@ class MemoryGraphService:
         max_items: int = 8,
     ) -> dict[str, Any]:
         """Strictly retrieves ONLY caregiver-verified entities & relationships for patient-facing AI."""
-        verified_nodes = self.repo.list_nodes(patient_id, verification_status="verified", limit=400)
-        verified_edges = self.repo.list_edges(patient_id, verification_status="verified", limit=800)
+        verified_nodes, verified_edges = self.patient_evidence_graph(patient_id)
 
-        if not verified_nodes:
-            return {"entities": [], "relationships": [], "memory_ids": [], "context_text": ""}
-
-        q_low = query.strip().lower()
-        q_tokens = [t for t in q_low.split() if len(t) >= 2]
-
-        semantic_scores: dict[str, float] = {}
-        if q_low:
-            q_vec, _ = gemini_provider.embed_text(query)
-            for match in self.repo.match_embeddings(patient_id, q_vec, match_count=15):
-                if match.get("node_id"):
-                    semantic_scores[str(match["node_id"])] = float(match.get("similarity", 0.0))
-
+        q_tokens = [token for token in query.casefold().split() if len(token) >= 2]
         scored: list[tuple[float, dict[str, Any]]] = []
         for n in verified_nodes:
             haystack = " ".join(
                 [n.get("name", ""), n.get("description", ""), *(n.get("alternative_names") or [])]
             ).lower()
             kw = sum(1 for t in q_tokens if t in haystack) / max(1, len(q_tokens))
-            sem = semantic_scores.get(n["id"], 0.0)
-            score = kw * 0.65 + sem * 0.35
+            score = kw
             if score > 0.1 or n["entity_type"] == "patient":
                 scored.append((score, n))
 

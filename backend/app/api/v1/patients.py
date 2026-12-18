@@ -6,6 +6,7 @@ from app.api.deps import (
     require_patient_access,
     require_patient_permission,
 )
+from app.core.errors import AppError
 from app.core.security import AuthenticatedUser
 from app.repositories.patient_repository import get_supabase_admin
 from app.schemas.patient import (

@@ -13,11 +13,11 @@ interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
 }
 
 const toneMap: Record<CardTone, string> = {
-  white: 'var(--color-white)',
-  lavender: 'linear-gradient(135deg, #fff9ef 0%, #f3e5cc 100%)',
-  cyan: 'linear-gradient(135deg, #fffaf0 0%, #faf0dc 100%)',
-  mint: 'linear-gradient(135deg, #f3f7f1 0%, #e5f0e3 100%)',
-  peach: 'linear-gradient(135deg, #fff5ea 0%, #ead2a8 100%)',
+  white: 'var(--color-surface)',
+  lavender: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-soft-lavender) 100%)',
+  cyan: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-pastel-cyan) 100%)',
+  mint: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-mint) 100%)',
+  peach: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-light-peach) 100%)',
   grey: 'var(--color-light-grey)',
 };
 

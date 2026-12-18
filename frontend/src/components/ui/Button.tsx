@@ -3,18 +3,19 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'soft' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  loading?: boolean;
   children: ReactNode;
 }
 
 const variantStyles: Record<NonNullable<ButtonProps['variant']>, React.CSSProperties> = {
   primary: {
     background: 'var(--color-accent)',
-    color: 'var(--color-white)',
+    color: 'var(--color-on-accent)',
     border: '1px solid transparent',
     boxShadow: 'var(--shadow-sm)',
   },
   secondary: {
-    background: 'var(--color-white)',
+    background: 'var(--color-surface)',
     color: 'var(--color-text-primary)',
     border: '1px solid var(--color-border)',
     boxShadow: 'var(--shadow-sm)',
@@ -27,7 +28,7 @@ const variantStyles: Record<NonNullable<ButtonProps['variant']>, React.CSSProper
   danger: {
     background: 'var(--color-danger-bg)',
     color: 'var(--color-danger)',
-    border: '1px solid #fecdca',
+    border: '1px solid var(--color-danger-border)',
   },
   ghost: {
     background: 'transparent',
@@ -51,22 +52,27 @@ const sizeStyles: Record<NonNullable<ButtonProps['size']>, React.CSSProperties> 
 export function Button({
   variant = 'primary',
   size = 'md',
+  loading = false,
+  disabled,
   style,
   children,
   type = 'button',
   ...props
 }: ButtonProps) {
+  const isDisabled = Boolean(disabled || loading);
   return (
     <button
       type={type}
+      disabled={isDisabled}
+      aria-busy={loading || undefined}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
         gap: '8px',
         fontWeight: 600,
-        cursor: props.disabled ? 'not-allowed' : 'pointer',
-        opacity: props.disabled ? 0.6 : 1,
+        cursor: isDisabled ? 'not-allowed' : 'pointer',
+        opacity: isDisabled ? 0.6 : 1,
         transition: 'transform var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast)',
         ...variantStyles[variant],
         ...sizeStyles[size],

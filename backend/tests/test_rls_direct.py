@@ -1,5 +1,6 @@
 """
 Direct Supabase RLS verification script/test.
+Requires an explicit opt-in and loopback Supabase URL.
 Reads test-account credentials exclusively from environment variables:
   SUPABASE_URL, SUPABASE_ANON_KEY,
   TEST_CAREGIVER_A_EMAIL, TEST_CAREGIVER_A_PASSWORD,
@@ -7,12 +8,15 @@ Reads test-account credentials exclusively from environment variables:
 """
 
 import os
+from urllib.parse import urlsplit
 import pytest
 from supabase import create_client
 
 
 @pytest.mark.skipif(
-    not all(
+    os.getenv("MEMORA_RUN_LOCAL_RLS") != "1"
+    or urlsplit(os.getenv("SUPABASE_URL", "")).hostname not in {"127.0.0.1", "::1", "localhost"}
+    or not all(
         os.getenv(k)
         for k in (
             "SUPABASE_URL",
@@ -23,7 +27,7 @@ from supabase import create_client
             "TEST_CAREGIVER_B_PASSWORD",
         )
     ),
-    reason="Live Supabase RLS test env vars not configured.",
+    reason="Isolated loopback Supabase and synthetic RLS account opt-in required.",
 )
 def test_rls_blocks_caregiver_b_from_caregiver_a_patients():
     url = os.environ["SUPABASE_URL"]

@@ -258,6 +258,22 @@ class SpeechProvider:
             )
         return resp.content, "audio/mpeg", voice_name, int((time.perf_counter() - start) * 1000)
 
+    def _require_available(self, *, operation: str) -> None:
+        provider = settings.SPEECH_PROVIDER
+        if provider == "disabled":
+            raise AppError(503, "SPEECH_PROVIDER_DISABLED", "Cloud speech is currently disabled.")
+        if provider not in {"azure", "gemini"}:
+            raise AppError(503, "SPEECH_PROVIDER_INVALID", "Cloud speech provider is not supported.")
+        if provider == "azure" and self._azure_configured():
+            return
+        fallback_configured = (
+            bool(settings.effective_stt_api_key or settings.GROQ_API_KEY)
+            if operation == "stt" else bool(settings.GEMINI_API_KEY)
+        )
+        if not fallback_configured:
+            code = "AZURE_SPEECH_NOT_CONFIGURED" if provider == "azure" else "SPEECH_PROVIDER_NOT_CONFIGURED"
+            raise AppError(503, code, "Cloud speech credentials are unavailable.")
+
     def transcribe(
         self,
         *,
@@ -266,12 +282,7 @@ class SpeechProvider:
         language_hint: str = "te",
     ) -> tuple[str, str, str, int]:
         """Validate, normalize, and transcribe microphone audio. Never logs raw audio or transcript."""
-        if settings.SPEECH_PROVIDER == "disabled":
-            raise AppError(
-                status_code=503,
-                code="SPEECH_PROVIDER_DISABLED",
-                message="Speech recognition is currently disabled.",
-            )
+        self._require_available(operation="stt")
 
         wav_bytes, _duration = validate_and_normalize_audio(audio_bytes, mime_type)
         start = time.perf_counter()
@@ -279,14 +290,6 @@ class SpeechProvider:
 
         if settings.SPEECH_PROVIDER == "azure" and self._azure_configured():
             return self._transcribe_azure(wav_bytes, locale)
-        if settings.SPEECH_PROVIDER == "azure" and not self._azure_configured():
-            if not settings.effective_stt_api_key and not settings.GROQ_API_KEY:
-                raise AppError(
-                    status_code=503,
-                    code="AZURE_SPEECH_NOT_CONFIGURED",
-                    message="AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are not configured.",
-                )
-
         # Fast path: Groq Whisper (~300ms) when Azure is not configured
         if self.groq_client is not None:
             try:
@@ -316,7 +319,8 @@ class SpeechProvider:
             "Return ONLY the exact transcription text with no commentary or labels."
         )
 
-        for model_name in (settings.GEMINI_STT_MODEL, "gemini-3.8-flash"):
+        models = (settings.GEMINI_STT_MODEL, "gemini-3.8-flash") if settings.effective_stt_api_key else ()
+        for model_name in models:
             try:
                 resp = self.stt_client.models.generate_content(
                     model=model_name,
@@ -349,12 +353,7 @@ class SpeechProvider:
         """Synthesize spoken audio using Azure Neural TTS (primary) or Gemini TTS."""
         if not text.strip():
             raise AppError(status_code=400, code="EMPTY_TEXT", message="Cannot synthesize empty text.")
-        if settings.SPEECH_PROVIDER == "disabled":
-            raise AppError(
-                status_code=503,
-                code="SPEECH_PROVIDER_DISABLED",
-                message="Speech synthesis is currently disabled.",
-            )
+        self._require_available(operation="tts")
 
         locale = "en-IN" if language == "en" else (settings.AZURE_SPEECH_LOCALE or "te-IN")
         selected_voice = voice_name or (
@@ -363,14 +362,6 @@ class SpeechProvider:
 
         if settings.SPEECH_PROVIDER == "azure" and self._azure_configured():
             return self._synthesize_azure(text, locale, selected_voice)
-        if settings.SPEECH_PROVIDER == "azure" and not self._azure_configured():
-            if not settings.GEMINI_API_KEY:
-                raise AppError(
-                    status_code=503,
-                    code="AZURE_SPEECH_NOT_CONFIGURED",
-                    message="AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are not configured.",
-                )
-
         start = time.perf_counter()
         last_exc: Exception | None = None
         candidates_models = (

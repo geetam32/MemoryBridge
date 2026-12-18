@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BellRing,
+  Cake,
   CalendarClock,
   CheckSquare,
   Clock,
@@ -33,7 +34,8 @@ export const CAREGIVER_NAV_GROUPS: CaregiverNavGroup[] = [
     items: [
       { to: '/caregiver/dashboard', label: 'Overview', icon: LayoutDashboard },
       { to: '/caregiver/patient', label: 'Patients', icon: UserCog },
-      { to: '/caregiver/family', label: 'Family', icon: Users },
+      { to: '/caregiver/family', label: 'Family Connections', icon: Users },
+      { to: '/caregiver/celebrations', label: 'Family Celebrations', icon: Cake },
     ],
   },
   {
