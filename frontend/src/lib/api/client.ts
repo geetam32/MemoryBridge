@@ -28,8 +28,20 @@ export class ApiError extends Error {
  */
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const {
-    data: { session },
+    data: { session: currentSession },
   } = await supabase.auth.getSession();
+
+  let session = currentSession;
+  if (
+    session?.expires_at &&
+    session.expires_at * 1000 - Date.now() < 30_000 &&
+    !(init.headers as Record<string, string> | undefined)?.['X-Session-Token']
+  ) {
+    const refreshed = await supabase.auth.refreshSession().catch(() => null);
+    if (refreshed?.data?.session) {
+      session = refreshed.data.session;
+    }
+  }
 
   const headers: Record<string, string> = {
     ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
@@ -40,13 +52,23 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     headers.Authorization = `Bearer ${session.access_token}`;
   }
 
-  const response = await fetch(`${APP_CONFIG.API_BASE_URL}${path}`, {
+  let response = await fetch(`${APP_CONFIG.API_BASE_URL}${path}`, {
     ...init,
     headers,
   });
 
   if (response.status === 401 && !headers['X-Session-Token']) {
-    await supabase.auth.signOut();
+    const refreshed = await supabase.auth.refreshSession().catch(() => null);
+    if (refreshed?.data?.session?.access_token) {
+      headers.Authorization = `Bearer ${refreshed.data.session.access_token}`;
+      response = await fetch(`${APP_CONFIG.API_BASE_URL}${path}`, {
+        ...init,
+        headers,
+      });
+    }
+    if (response.status === 401) {
+      await supabase.auth.signOut();
+    }
   }
 
   if (!response.ok) {

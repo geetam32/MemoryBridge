@@ -119,10 +119,21 @@ export function CaregiverHeader({ onOpenMobileMenu, unresolvedAlertsCount }: Car
         </Link>
 
         {user ? (
-          <Button variant="secondary" size="sm" onClick={handleSignOut}>
-            <LogOut size={15} aria-hidden="true" />
-            <span className="cg-desktop-only">Sign out</span>
-          </Button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            {user.email && (
+              <span
+                className="cg-desktop-only"
+                title={user.email}
+                style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {user.email}
+              </span>
+            )}
+            <Button variant="secondary" size="sm" onClick={handleSignOut}>
+              <LogOut size={15} aria-hidden="true" />
+              <span className="cg-desktop-only">Sign out</span>
+            </Button>
+          </div>
         ) : (
           <Link to="/login">
             <Button variant="secondary" size="sm">

@@ -48,11 +48,13 @@ export function resolveActivePatient({
 
 export function useActivePatient(): ActivePatientResolution & {
   patients: ApiPatient[] | undefined;
+  patientsError: Error | null;
+  refetchPatients: () => Promise<unknown>;
   setSelectedPatientId: (id: string) => void;
 } {
   const { user } = useAuth();
   const { selectedPatientId, setSelectedPatientId } = useAppContext();
-  const { data: apiPatients, isLoading } = usePatientsQuery();
+  const { data: apiPatients, isLoading, error, refetch } = usePatientsQuery();
 
   const resolution = resolveActivePatient({
     isAuthenticated: Boolean(user),
@@ -64,6 +66,8 @@ export function useActivePatient(): ActivePatientResolution & {
   return {
     ...resolution,
     patients: apiPatients,
+    patientsError: (error as Error | null) ?? null,
+    refetchPatients: refetch,
     setSelectedPatientId,
   };
 }

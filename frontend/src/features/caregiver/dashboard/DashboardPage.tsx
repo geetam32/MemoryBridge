@@ -32,6 +32,7 @@ import {
   useSessionsQuery,
   useVideoJobsQuery,
 } from '../../../lib/api/hooks';
+import { useAuth } from '../../auth/useAuth';
 import { useActivePatient } from '../patient-profile/useActivePatient';
 
 function sanitizeCaregiverLink(path: string | null | undefined): string | null {
@@ -42,7 +43,8 @@ function sanitizeCaregiverLink(path: string | null | undefined): string | null {
 export function DashboardPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { activePatient, activePatientId, status } = useActivePatient();
+  const { user } = useAuth();
+  const { activePatient, activePatientId, status, patientsError, refetchPatients } = useActivePatient();
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [approvedBanner, setApprovedBanner] = useState<string | null>(null);
   const memoriesQuery = useMemoriesQuery(activePatientId);
@@ -59,11 +61,21 @@ export function DashboardPage() {
     return <AsyncLoadingBlock label="Loading caregiver workspace..." />;
   }
 
+  if (patientsError) {
+    return (
+      <AsyncErrorBlock
+        message={patientsError.message || 'Could not load patient profiles from the backend server.'}
+        onRetry={() => refetchPatients()}
+      />
+    );
+  }
+
   if (status === 'empty' || !activePatientId || !activePatient) {
+    const accountHint = user?.email ? ` Signed in as ${user.email}.` : '';
     return (
       <EmptyState
         title="No patient profile selected"
-        description="Welcome to Memora AI. Create a patient profile to start uploading memories, creating memory films, and launching guided sessions."
+        description={`Welcome to Memora AI.${accountHint} Create a patient profile (or sign out and sign in with an account that owns a patient profile) to view memories and launch guided sessions.`}
         action={
           <Link to="/caregiver/patient">
             <Button variant="primary">Create Patient Profile</Button>
