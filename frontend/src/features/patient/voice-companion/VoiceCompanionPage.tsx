@@ -133,6 +133,10 @@ export function VoiceCompanionPage() {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
 
+    stoppedSessionRef.current = false;
+    cancelledRef.current = false;
+    setOrbState((prev) => (prev === 'paused' ? (typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle') : prev));
+
     const unregister = registerCleanup('voice-companion', () => {
       stoppedSessionRef.current = true;
       fullStopAll();
@@ -142,9 +146,30 @@ export function VoiceCompanionPage() {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       unregister();
-      fullStopAll();
+      requestSeqRef.current += 1;
+      stopMicrophone();
+      stopPlayback();
     };
   }, [registerCleanup]);
+
+  const speakWithBrowserFallback = (text: string) => {
+    if (muted || typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
+      setOrbState('idle');
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = language === 'te' ? 'te-IN' : 'en-IN';
+      utter.rate = slowSpeech ? 0.82 : 1.0;
+      utter.onstart = () => setOrbState('speaking');
+      utter.onend = () => setOrbState('idle');
+      utter.onerror = () => setOrbState('idle');
+      window.speechSynthesis.speak(utter);
+    } catch {
+      setOrbState('idle');
+    }
+  };
 
   const playAudioUrl = (url: string) => {
     if (muted) return;
@@ -201,13 +226,15 @@ export function VoiceCompanionPage() {
 
       if (audioUrl && !muted) {
         playAudioUrl(audioUrl);
+      } else if (!muted) {
+        speakWithBrowserFallback(res.response_text);
       } else {
         setOrbState('idle');
       }
-    } catch {
+    } catch (err) {
       if (stoppedSessionRef.current || requestSeqRef.current !== mySeq) return;
       setOrbState('error');
-      setErrorMsg(t.connectionErrorDesc);
+      setErrorMsg(err instanceof Error && err.message ? err.message : t.connectionErrorDesc);
     }
   };
 

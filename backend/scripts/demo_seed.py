@@ -304,6 +304,12 @@ def seed_or_reset(mode: str) -> None:
     )
     if existing_pats:
         patient_id = existing_pats[0]["id"]
+        prefs = dict(existing_pats[0].get("accessibility_preferences") or {})
+        prefs.setdefault("enable_family_album", True)
+        prefs.setdefault("enable_guided_journey", True)
+        prefs["allow_cloud_voice"] = True
+        prefs["consent_by"] = "caregiver"
+        sb.table("patients").update({"accessibility_preferences": prefs}).eq("id", patient_id).execute()
     else:
         pat_res = (
             sb.table("patients")
@@ -317,6 +323,8 @@ def seed_or_reset(mode: str) -> None:
                         "interface_mode": "independent",
                         "enable_family_album": True,
                         "enable_guided_journey": True,
+                        "allow_cloud_voice": True,
+                        "consent_by": "caregiver",
                     },
                     "created_by": user_id,
                 }

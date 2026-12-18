@@ -6,6 +6,7 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile, status
+from postgrest.exceptions import APIError as PostgrestAPIError
 from pydantic import BaseModel, Field
 from postgrest.exceptions import APIError
 
@@ -55,6 +56,25 @@ def _speech_consent(sb: Any, patient_id: str) -> dict[str, Any]:
 def _require_speech_consent(sb: Any, patient_id: str) -> None:
     if not _speech_consent(sb, patient_id):
         raise AppError(403, "SPEECH_CONSENT_REQUIRED", "Caregiver consent is required for cloud speech.")
+
+
+def _rank_memories_for_query(memories: list[dict[str, Any]], query: str, limit: int = 16) -> list[dict[str, Any]]:
+    """Prioritize memories matching participant query words while keeping recent context."""
+    tokens = {tok.strip(".,!?;:\"'()[]").lower() for tok in (query or "").split() if len(tok.strip(".,!?;:\"'()[]")) >= 3}
+    if not tokens or len(memories) <= limit:
+        return memories[:limit]
+
+    scored: list[tuple[int, int, dict[str, Any]]] = []
+    for idx, mem in enumerate(memories):
+        haystack = " ".join(
+            str(mem.get(k) or "")
+            for k in ("title", "caption", "story_text", "category", "people_notes", "location_text")
+        ).lower()
+        hits = sum(1 for tok in tokens if tok in haystack)
+        scored.append((hits, -idx, mem))
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in scored[:limit]]
 
 
 def _load_authorized_memory_bundle(
@@ -574,7 +594,10 @@ async def conversation_turn(
         mem_query = mem_query.in_("id", sorted(scope))
     if memory_id:
         mem_query = mem_query.eq("id", memory_id)
-    approved_memories = [] if scope == set() else (mem_query.order("event_date", desc=True).limit(8).execute().data or [])
+    all_approved_memories = (
+        [] if scope == set() else (mem_query.order("event_date", desc=True).limit(50).execute().data or [])
+    )
+    approved_memories = _rank_memories_for_query(all_approved_memories, transcript, limit=16)
 
     if memory_id and not approved_memories:
         raise AppError(404, "MEMORY_NOT_FOUND", "Approved memory not found for this session.")
@@ -731,15 +754,20 @@ def list_companion_answers(
     _access: dict = Depends(require_patient_access),
 ):
     sb = get_supabase_admin()
-    res = (
-        sb.table("memory_companion_answers")
-        .select("*")
-        .eq("patient_id", patient_id)
-        .order("updated_at", desc=True)
-        .limit(100)
-        .execute()
-    )
-    return res.data or []
+    try:
+        res = (
+            sb.table("memory_companion_answers")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .order("updated_at", desc=True)
+            .limit(100)
+            .execute()
+        )
+        return res.data or []
+    except PostgrestAPIError as exc:
+        if "PGRST205" in str(exc) or "memory_companion_answers" in str(exc):
+            return []
+        raise
 
 
 @router.post("/patients/{patient_id}/memories/{memory_id}/companion-answers", status_code=status.HTTP_201_CREATED)
