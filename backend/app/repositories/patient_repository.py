@@ -1,5 +1,6 @@
 import threading
 import httpx
+from postgrest.exceptions import APIError as PostgrestAPIError
 from supabase import Client, create_client
 from supabase.lib.client_options import SyncClientOptions
 
@@ -31,6 +32,16 @@ def get_supabase_admin() -> Client:
     _thread_local_supabase.key = cache_key
     _thread_local_supabase.client = client
     return client
+
+
+def _hydrate_patient_row(row: dict | None) -> dict | None:
+    if not row:
+        return None
+    out = dict(row)
+    if "speech_cloud_consent" not in out or out.get("speech_cloud_consent") is None:
+        prefs = out.get("accessibility_preferences") or {}
+        out["speech_cloud_consent"] = bool(prefs.get("allow_cloud_voice", False))
+    return out
 
 
 class PatientRepository:
@@ -106,7 +117,7 @@ class PatientRepository:
             .order("created_at", desc=False)
             .execute()
         )
-        return resp.data or []
+        return [_hydrate_patient_row(r) for r in (resp.data or []) if r]
 
     def get_patient_by_id(self, patient_id: str) -> dict | None:
         resp = (
@@ -116,16 +127,40 @@ class PatientRepository:
             .limit(1)
             .execute()
         )
-        return resp.data[0] if resp.data else None
+        return _hydrate_patient_row(resp.data[0]) if resp.data else None
 
     def update_patient(self, patient_id: str, updates: dict) -> dict | None:
-        resp = (
-            self.client.table("patients")
-            .update(updates)
-            .eq("id", patient_id)
-            .execute()
-        )
-        return resp.data[0] if resp.data else None
+        try:
+            resp = (
+                self.client.table("patients")
+                .update(updates)
+                .eq("id", patient_id)
+                .execute()
+            )
+            return _hydrate_patient_row(resp.data[0]) if resp.data else None
+        except PostgrestAPIError as exc:
+            if "42703" not in str(exc) and "speech_cloud_consent" not in str(exc) and "speech_consent_updated_at" not in str(exc):
+                raise
+            # Hosted DB lacks migration 006 columns; persist consent inside accessibility_preferences JSONB
+            fallback_updates = {
+                k: v for k, v in updates.items() if k not in {"speech_cloud_consent", "speech_consent_updated_at"}
+            }
+            if "speech_cloud_consent" in updates:
+                current = self.get_patient_by_id(patient_id) or {}
+                prefs = dict(fallback_updates.get("accessibility_preferences") or current.get("accessibility_preferences") or {})
+                prefs["allow_cloud_voice"] = bool(updates["speech_cloud_consent"])
+                if updates.get("speech_consent_updated_at"):
+                    prefs["speech_consent_updated_at"] = updates["speech_consent_updated_at"]
+                fallback_updates["accessibility_preferences"] = prefs
+            if not fallback_updates:
+                return self.get_patient_by_id(patient_id)
+            resp = (
+                self.client.table("patients")
+                .update(fallback_updates)
+                .eq("id", patient_id)
+                .execute()
+            )
+            return _hydrate_patient_row(resp.data[0]) if resp.data else None
 
     def get_active_access(self, caregiver_id: str, patient_id: str) -> dict | None:
         resp = (

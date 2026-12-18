@@ -6,6 +6,7 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile, status
+from postgrest.exceptions import APIError as PostgrestAPIError
 from pydantic import BaseModel, Field
 
 from app.agents.conversation_companion import (
@@ -39,6 +40,55 @@ class TapQuestionRequest(BaseModel):
     question_id: str = Field(..., min_length=1, max_length=80)
     language: Literal["en", "te", "mixed"] = "te"
     request_id: str | None = None
+
+
+def _load_patient_consent_row(sb: Any, patient_id: str) -> dict[str, Any]:
+    """Load patient voice consent, tolerating schemas where migration 006 columns aren't deployed yet."""
+    try:
+        pat_res = (
+            sb.table("patients")
+            .select("id, display_name, preferred_language, accessibility_preferences, speech_cloud_consent")
+            .eq("id", patient_id)
+            .limit(1)
+            .execute()
+        )
+        row = dict(pat_res.data[0]) if pat_res.data else {"id": patient_id, "speech_cloud_consent": False}
+    except PostgrestAPIError as exc:
+        msg = str(exc)
+        if "42703" not in msg and "speech_cloud_consent" not in msg:
+            raise
+        pat_res = (
+            sb.table("patients")
+            .select("id, display_name, preferred_language, accessibility_preferences")
+            .eq("id", patient_id)
+            .limit(1)
+            .execute()
+        )
+        row = dict(pat_res.data[0]) if pat_res.data else {"id": patient_id}
+
+    if "speech_cloud_consent" not in row or row.get("speech_cloud_consent") is None:
+        prefs = row.get("accessibility_preferences") or {}
+        row["speech_cloud_consent"] = bool(prefs.get("allow_cloud_voice", False))
+    return row
+
+
+def _rank_memories_for_query(memories: list[dict[str, Any]], query: str, limit: int = 16) -> list[dict[str, Any]]:
+    """Prioritize memories matching participant query words while keeping recent context."""
+    tokens = {tok.strip(".,!?;:\"'()[]").lower() for tok in (query or "").split() if len(tok.strip(".,!?;:\"'()[]")) >= 3}
+    if not tokens or len(memories) <= limit:
+        return memories[:limit]
+
+    scored: list[tuple[int, int, dict[str, Any]]] = []
+    for idx, mem in enumerate(memories):
+        haystack = " ".join(
+            str(mem.get(k) or "")
+            for k in ("title", "caption", "story_text", "category", "people_notes", "location_text")
+        ).lower()
+        hits = sum(1 for tok in tokens if tok in haystack)
+        scored.append((hits, -idx, mem))
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in scored[:limit]]
 
 
 def _load_authorized_memory_bundle(
@@ -76,15 +126,18 @@ def _load_authorized_memory_bundle(
         if not col_res.data:
             raise AppError(403, "MEMORY_OUT_OF_SESSION_SCOPE", "Memory is not part of this session's collection.")
 
-    ans_res = (
-        sb.table("memory_companion_answers")
-        .select("*")
-        .eq("memory_id", memory_id)
-        .eq("patient_id", patient_id)
-        .eq("approval_status", "approved")
-        .execute()
-    )
-    approved_answers = ans_res.data or []
+    try:
+        ans_res = (
+            sb.table("memory_companion_answers")
+            .select("*")
+            .eq("memory_id", memory_id)
+            .eq("patient_id", patient_id)
+            .eq("approval_status", "approved")
+            .execute()
+        )
+        approved_answers = ans_res.data or []
+    except PostgrestAPIError:
+        approved_answers = []
 
     audio_res = (
         sb.table("memory_media")
@@ -98,14 +151,7 @@ def _load_authorized_memory_bundle(
     )
     approved_audio = audio_res.data or []
 
-    pat_res = (
-        sb.table("patients")
-        .select("id, display_name, preferred_language, speech_cloud_consent")
-        .eq("id", patient_id)
-        .limit(1)
-        .execute()
-    )
-    patient_row = pat_res.data[0] if pat_res.data else {"id": patient_id, "speech_cloud_consent": False}
+    patient_row = _load_patient_consent_row(sb, patient_id)
     return memory, approved_answers, approved_audio, patient_row
 
 
@@ -543,14 +589,8 @@ async def conversation_turn(
     patient_id = session_row["patient_id"]
     sb = get_supabase_admin()
 
-    pat_res = (
-        sb.table("patients")
-        .select("id, speech_cloud_consent")
-        .eq("id", patient_id)
-        .limit(1)
-        .execute()
-    )
-    speech_consent = bool(pat_res.data and pat_res.data[0].get("speech_cloud_consent", False))
+    patient_row = _load_patient_consent_row(sb, patient_id)
+    speech_consent = bool(patient_row.get("speech_cloud_consent", False))
 
     transcript = (text or "").strip()
     stt_info = None
@@ -580,7 +620,8 @@ async def conversation_turn(
     )
     if memory_id:
         mem_query = mem_query.eq("id", memory_id)
-    approved_memories = mem_query.order("event_date", desc=True).limit(8).execute().data or []
+    all_approved_memories = mem_query.order("event_date", desc=True).limit(50).execute().data or []
+    approved_memories = _rank_memories_for_query(all_approved_memories, transcript, limit=16)
 
     turns_res = (
         sb.table("conversation_turns")
@@ -754,15 +795,20 @@ def list_companion_answers(
     _access: dict = Depends(require_patient_access),
 ):
     sb = get_supabase_admin()
-    res = (
-        sb.table("memory_companion_answers")
-        .select("*")
-        .eq("patient_id", patient_id)
-        .order("updated_at", desc=True)
-        .limit(100)
-        .execute()
-    )
-    return res.data or []
+    try:
+        res = (
+            sb.table("memory_companion_answers")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .order("updated_at", desc=True)
+            .limit(100)
+            .execute()
+        )
+        return res.data or []
+    except PostgrestAPIError as exc:
+        if "PGRST205" in str(exc) or "memory_companion_answers" in str(exc):
+            return []
+        raise
 
 
 @router.post("/patients/{patient_id}/memories/{memory_id}/companion-answers", status_code=status.HTTP_201_CREATED)

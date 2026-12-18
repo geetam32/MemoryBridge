@@ -29,7 +29,7 @@ STRICT SAFETY, DIGNITY & GROUNDING RULES:
 9. Respond in the requested language mode:
    - 'en': Clear, warm English.
    - 'te': Natural, respectful Telugu (తెలుగు).
-   - 'mixed': Natural Tenglish (Telugu-English code-switching as spoken in everyday family conversation).
+   - 'mixed': Natural Tenglish (Telugu-English code-switching written in Latin/Roman script as spoken in everyday family conversation, e.g., "Aa roju morning chala bagundi.").
 Return ONLY a valid JSON object with keys:
 - response_text (string)
 - referenced_memory_ids (array of memory id strings actually used)
@@ -65,7 +65,7 @@ class ConversationCompanionAgent:
 
         mem_lines = []
         valid_ids = set()
-        for m in approved_memories[:8]:
+        for m in approved_memories[:16]:
             mid = str(m["id"])
             valid_ids.add(mid)
             mem_lines.append(
