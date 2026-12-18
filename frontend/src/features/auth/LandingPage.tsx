@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useAppContext } from '../../app/providers';
 import { ArchitectureAndModesSection } from '../../components/landing/ArchitectureAndModesSection';
 import { FeatureShowcaseSection } from '../../components/landing/FeatureShowcaseSection';
+import { MemoryJourney } from '../../components/landing/MemoryJourney';
 import { HeroSection } from '../../components/landing/HeroSection';
 import { InteractivePreviewSection } from '../../components/landing/InteractivePreviewSection';
 import { ProblemSolutionSection } from '../../components/landing/ProblemSolutionSection';
@@ -11,6 +12,12 @@ import '../../styles/landing.css';
 
 export function LandingPage() {
   const { language } = useAppContext();
+
+  useEffect(() => {
+    // The initial fragment can resolve before React mounts the landing sections.
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target?.matches('.lp-root section')) target.scrollIntoView({ behavior: 'instant' });
+  }, []);
 
   useEffect(() => {
     const previousLang = document.documentElement.lang;
@@ -28,6 +35,7 @@ export function LandingPage() {
         <ProblemSolutionSection />
         <InteractivePreviewSection />
         <FeatureShowcaseSection />
+        <MemoryJourney />
         <ArchitectureAndModesSection />
         <TrustFaqFooter />
       </main>

@@ -4,7 +4,7 @@ import { ArrowRight, Menu, X } from 'lucide-react';
 import { useAppContext } from '../../app/providers';
 import { useAuth } from '../../features/auth/useAuth';
 import { landingTranslations } from '../../lib/i18n/landingTranslations';
-import { MemoraLogo } from '../brand/MemoraLogo';
+
 
 export function PublicNavbar() {
   const { language, setLanguage } = useAppContext();
@@ -51,7 +51,15 @@ export function PublicNavbar() {
       <header className="lp-nav-header">
         <div className="lp-container lp-nav-bar">
           <a href="#top" className="lp-nav-brand" aria-label="Memora">
-            <MemoraLogo variant="light" size="md" />
+            <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+              {[1, -1].map(side => (
+                <g key={side} transform={`translate(20 21) scale(${side} 1)`}>
+                  <path fill="#6746e7" d="M0 6 Q-1 -12 17 -18 Q22 1 0 6" />
+                  <path fill="#a990fa" d="M0 3 C20 -8 17 17 8 14 Q2 13 0 3" />
+                </g>
+              ))}
+            </svg>
+            Memora
           </a>
 
           <nav aria-label="Primary navigation">

@@ -66,7 +66,7 @@ export interface SyntheticPreviewFixture {
 export const syntheticPreviewData: Record<Language, SyntheticPreviewFixture> = {
   en: {
     isFictional: true,
-    elderName: 'Anand Rao (Fictional)',
+    elderName: 'Ravi (Fictional)',
     caregiverName: 'Meera (Fictional Caregiver)',
     languagePreferenceLabel: 'English & Telugu',
     memories: [
@@ -98,7 +98,7 @@ export const syntheticPreviewData: Record<Language, SyntheticPreviewFixture> = {
         id: 'syn-fam-2',
         name: 'Kiran',
         relationship: 'Grandson',
-        note: 'Loves hearing Anand’s railway stories on weekends.',
+        note: 'Loves hearing Ravi’s railway stories on weekends.',
       },
     ],
     musicTrack: {
@@ -108,21 +108,21 @@ export const syntheticPreviewData: Record<Language, SyntheticPreviewFixture> = {
     },
     approvalDraft: {
       id: 'syn-draft-1',
-      title: 'Terrace Jasmine Evening',
+      title: 'Jasmine at the market',
       suggestedCaption:
-        'Anand and Meera watering the jasmine pots on the terrace before sunset.',
-      suggestedPeople: ['Anand Rao', 'Meera'],
+        'Meera and Amma picking jasmine for the house on Sunday morning.',
+      suggestedPeople: ['Ravi', 'Meera'],
       originLabel: 'AI suggestion — not verified',
     },
     graphNodes: [
-      { id: 'n-anand', label: 'Anand Rao', kind: 'person', x: 160, y: 36 },
+      { id: 'n-ravi', label: 'Ravi', kind: 'person', x: 160, y: 36 },
       { id: 'n-meera', label: 'Meera', kind: 'person', x: 56, y: 108 },
       { id: 'n-courtyard', label: 'Courtyard', kind: 'place', x: 264, y: 108 },
       { id: 'n-coffee', label: 'Sunday Coffee', kind: 'story', x: 160, y: 168 },
     ],
     graphEdges: [
-      { from: 'n-anand', to: 'n-meera' },
-      { from: 'n-anand', to: 'n-courtyard' },
+      { from: 'n-ravi', to: 'n-meera' },
+      { from: 'n-ravi', to: 'n-courtyard' },
       { from: 'n-meera', to: 'n-coffee' },
       { from: 'n-courtyard', to: 'n-coffee' },
     ],
@@ -145,7 +145,7 @@ export const syntheticPreviewData: Record<Language, SyntheticPreviewFixture> = {
   },
   te: {
     isFictional: true,
-    elderName: 'ఆనంద్ రావు (కల్పిత వ్యక్తి)',
+    elderName: 'రవి (కల్పిత వ్యక్తి)',
     caregiverName: 'మీరా (కల్పిత సంరక్షకురాలు)',
     languagePreferenceLabel: 'తెలుగు & ఇంగ్లీష్',
     memories: [
@@ -187,20 +187,20 @@ export const syntheticPreviewData: Record<Language, SyntheticPreviewFixture> = {
     },
     approvalDraft: {
       id: 'syn-draft-1',
-      title: 'మేడపైన మల్లెపూల సాయంత్రం',
-      suggestedCaption: 'సూర్యాస్తమయానికి ముందు ఆనంద్ మరియు మీరా మల్లె మొక్కలకు నీళ్ళు పోస్తున్న దృశ్యం.',
-      suggestedPeople: ['ఆనంద్ రావు', 'మీరా'],
+      title: 'సంతలో మల్లెపూలు',
+      suggestedCaption: 'ఆదివారం ఉదయం మీరా, అమ్మ ఇంటికోసం మల్లెపూలు కొంటున్నారు.',
+      suggestedPeople: ['రవి', 'మీరా'],
       originLabel: 'AI సూచన — ఇంకా నిర్ధారించబడలేదు',
     },
     graphNodes: [
-      { id: 'n-anand', label: 'ఆనంద్ రావు', kind: 'person', x: 160, y: 36 },
+      { id: 'n-ravi', label: 'రవి', kind: 'person', x: 160, y: 36 },
       { id: 'n-meera', label: 'మీరా', kind: 'person', x: 56, y: 108 },
       { id: 'n-courtyard', label: 'వరండా', kind: 'place', x: 264, y: 108 },
       { id: 'n-coffee', label: 'ఆదివారం కాఫీ', kind: 'story', x: 160, y: 168 },
     ],
     graphEdges: [
-      { from: 'n-anand', to: 'n-meera' },
-      { from: 'n-anand', to: 'n-courtyard' },
+      { from: 'n-ravi', to: 'n-meera' },
+      { from: 'n-ravi', to: 'n-courtyard' },
       { from: 'n-meera', to: 'n-coffee' },
       { from: 'n-courtyard', to: 'n-coffee' },
     ],

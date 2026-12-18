@@ -165,17 +165,12 @@ describe('LandingPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('supports interactive preview tabs, keyboard navigation, caregiver approval demo, comfort toggle, and continuity stepper', () => {
+  it('keeps the device demo directly before the feature universe without preview tabs', () => {
     renderLandingPage();
     const en = landingTranslations.en;
-
-    expect(screen.getByText(en.preview.demoBadge)).toBeInTheDocument();
-
-    const patientTab = screen.getByRole('tab', { name: en.preview.tabs.patient });
-    const caregiverTab = screen.getByRole('tab', { name: en.preview.tabs.caregiver });
-    const continuityTab = screen.getByRole('tab', { name: en.preview.tabs.continuity });
-
-    expect(patientTab).toHaveAttribute('aria-selected', 'true');
+    const preview = screen.getByRole('region', { name: en.preview.title + ' ' + en.preview.emphasis });
+    expect(within(preview).queryByRole('tablist')).not.toBeInTheDocument();
+    expect(preview.nextElementSibling).toHaveAttribute('id', 'features');
 
     // Patient Comfort Mode toggle
     const comfortBtn = screen.getByRole('button', {
@@ -183,13 +178,6 @@ describe('LandingPage', () => {
     });
     fireEvent.click(comfortBtn);
     expect(screen.getByText(en.preview.patient.calmMessage)).toBeInTheDocument();
-
-    // Keyboard navigation from patient tab to caregiver tab
-    fireEvent.keyDown(patientTab, { key: 'ArrowRight' });
-    expect(caregiverTab).toHaveAttribute('aria-selected', 'true');
-    expect(
-      screen.getByRole('heading', { level: 3, name: en.preview.caregiver.panelTitle }),
-    ).toBeVisible();
 
     // Caregiver approval workflow demo
     expect(screen.getByText(en.preview.caregiver.pendingStateLabel)).toBeInTheDocument();
@@ -201,17 +189,36 @@ describe('LandingPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: en.preview.caregiver.resetBtn }));
     expect(screen.getByText(en.preview.caregiver.pendingStateLabel)).toBeInTheDocument();
+  });
 
-    // Switch to Memory Continuity Journey tab and step through stages
-    fireEvent.click(continuityTab);
-    expect(continuityTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(`${en.preview.continuity.stepLabel} 1 / 5`)).toBeInTheDocument();
+  it('lets visitors select any photo journey step without scrolling', () => {
+    renderLandingPage();
+    const story = landingTranslations.en.howItWorks;
+    const journey = screen.getByRole('group', { name: landingTranslations.en.nav.howItWorks });
+    const steps = within(journey).getAllByRole('button');
+    expect(steps).toHaveLength(5);
+    for (const [index, step] of steps.entries()) {
+      fireEvent.click(step);
+      expect(step).toHaveAttribute('aria-current', 'step');
+      expect(screen.getByText(story.steps[index].description)).toBeVisible();
+    }
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: en.preview.continuity.nextStep }));
-    expect(screen.getByText(`${en.preview.continuity.stepLabel} 2 / 5`)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: en.preview.continuity.prevStep }));
-    expect(screen.getByText(`${en.preview.continuity.stepLabel} 1 / 5`)).toBeInTheDocument();
+  it('shows the Telugu voice sample without autoplay and keeps all four interaction modes available', () => {
+    renderLandingPage();
+    const { modes, preview } = landingTranslations.en;
+    const section = screen.getByRole('region', { name: modes.title + ' ' + modes.emphasis });
+    const sample = section.querySelector('audio');
+    expect(sample).toHaveAttribute('src', '/voice-preview/sample-te.mp3');
+    expect(sample).not.toHaveAttribute('autoplay');
+    const selector = within(section).getByRole('group', { name: modes.eyebrow });
+    for (const mode of modes.items) {
+      const button = within(selector).getByRole('button', { name: mode.title });
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(within(section).getByText(mode.description)).toBeVisible();
+      expect(within(section).getByText(preview.statusLabels[mode.status])).toBeVisible();
+    }
   });
 
   it('supports FAQ accordion click and keyboard navigation', () => {

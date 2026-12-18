@@ -1,146 +1,107 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { AudioLines, HandHeart, Pause, Play, UserRound, UsersRound } from 'lucide-react';
 import { useAppContext } from '../../app/providers';
-import { landingTranslations, type CapabilityStatus } from '../../lib/i18n/landingTranslations';
-import { ArchitectureDiagramSvg } from './illustrations/ArchitectureDiagramSvg';
-import { InteractionModesSvg } from './illustrations/InteractionModesSvg';
+import { landingTranslations } from '../../lib/i18n/landingTranslations';
+import { MemoryNetwork } from './MemoryNetwork';
+import { VoiceRibbon } from './VoiceRibbon';
+import { voiceLevels } from './voiceLevels';
+import '../../styles/voice-preview.css';
 
-function statusClass(status: CapabilityStatus): string {
-  if (status === 'implemented') return 'lp-status lp-status--implemented';
-  if (status === 'prototype') return 'lp-status lp-status--prototype';
-  return 'lp-status lp-status--planned';
+const samples = {
+  en: { label: 'English', lang: 'en-IN', text: 'Amma, shall we go to the flower market on Sunday?' },
+  te: { label: 'తెలుగు', lang: 'te', text: 'అమ్మా, ఆదివారం పూల సంతకు వెళ్దామా?' },
+  mix: { label: 'Tenglish', lang: 'te-Latn', text: 'Amma, Sunday flower market ki veldama?' },
+};
+const languages = ['en', 'te', 'mix'] as const;
+type Sample = typeof languages[number];
+const icons = [UserRound, AudioLines, UsersRound, HandHeart];
+
+function VoicePreview() {
+  const { language } = useAppContext();
+  const { modes } = landingTranslations[language];
+  const [sample, setSample] = useState<Sample>('te');
+  const [playing, setPlaying] = useState(false);
+  const [error, setError] = useState(false);
+  const audio = useRef<HTMLAudioElement>(null);
+  const phrase = samples[sample];
+  const translation = samples[sample === 'te' ? 'en' : sample === 'en' ? 'te' : language];
+
+  function toggle() {
+    const player = audio.current;
+    if (!player) return;
+    if (!player.paused) {
+      player.pause();
+      return;
+    }
+    setError(false);
+    player.play().catch(reason => {
+      if (reason.name !== 'AbortError' && player === audio.current) setError(true);
+    });
+  }
+
+  return (
+    <>
+      <div className="voice-languages" role="group" aria-label={modes.language}>
+        {languages.map(code => (
+          <button key={code} type="button" lang={samples[code].lang} aria-pressed={sample === code}
+            onClick={() => {
+              if (sample === code) return;
+              audio.current?.pause();
+              setPlaying(false);
+              setError(false);
+              setSample(code);
+            }}>
+            {samples[code].label}
+          </button>
+        ))}
+      </div>
+      <div className="voice-wave">
+        <audio ref={audio} key={sample} src={`/voice-preview/sample-${sample}.mp3`} preload="none"
+          onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
+        <VoiceRibbon audio={audio} levels={voiceLevels[sample]} />
+        <button className="voice-play" type="button" aria-label={playing ? modes.pause : modes.play} onClick={toggle}>
+          {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+        </button>
+      </div>
+      <div className="voice-transcript" aria-live="polite">
+        <p lang={phrase.lang} key={sample}>“{phrase.text}”</p>
+        <p lang={translation.lang}>{translation.text}</p>
+        <small>{error ? modes.error : modes.sample}</small>
+      </div>
+    </>
+  );
 }
 
 export function ArchitectureAndModesSection() {
   const { language } = useAppContext();
-  const t = landingTranslations[language];
-  const [selectedModeIndex, setSelectedModeIndex] = useState(0);
-
-  const activeMode = t.modes.items[selectedModeIndex] ?? t.modes.items[0];
+  const { modes, preview } = landingTranslations[language];
+  const [selected, setSelected] = useState(0);
+  const mode = modes.items[selected];
 
   return (
     <>
-      {/* Architecture Section */}
-      <section className="lp-section lp-section--warm" aria-labelledby="lp-arch-heading">
-        <div className="lp-container">
-          <div className="lp-section-header">
-            <div className="lp-preview-eyebrow-row">
-              <p className="lp-section-kicker" style={{ marginBottom: 0 }}>
-                {t.architecture.eyebrow}
-              </p>
-              <span className="lp-status lp-status--planned">{t.architecture.visionBadge}</span>
-            </div>
-            <h2 id="lp-arch-heading" className="lp-section-title">
-              {t.architecture.title}
-            </h2>
-            <p className="lp-section-subtitle">{t.architecture.subtitle}</p>
-          </div>
-
-          <div className="lp-arch-layout">
-            <div className="lp-arch-diagram-card">
-              <ArchitectureDiagramSvg />
-            </div>
-
-            <div>
-              <div className="lp-arch-nodes">
-                {t.architecture.nodes.map((node) => (
-                  <article key={node.id} className="lp-arch-node">
-                    <div className="lp-arch-node-head">
-                      <h3 className="lp-arch-node-title">{node.title}</h3>
-                      <span className={statusClass(node.status)}>
-                        {t.preview.statusLabels[node.status]}
-                      </span>
-                    </div>
-                    <p className="lp-arch-node-role">{node.role}</p>
-                  </article>
-                ))}
-              </div>
-              <p className="lp-arch-disclaimer">{t.architecture.disclaimer}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* How Memora Works (6 Sequential Steps on Vertical Rail) */}
-      <section id="how-it-works" className="lp-section" aria-labelledby="lp-how-heading">
-        <div className="lp-container lp-how-layout">
-          <div className="lp-how-sticky">
-            <p className="lp-section-kicker">{t.howItWorks.eyebrow}</p>
-            <h2 id="lp-how-heading" className="lp-section-title">
-              {t.howItWorks.title}
-            </h2>
-            <p className="lp-section-subtitle">{t.howItWorks.subtitle}</p>
-          </div>
-
-          <div className="lp-timeline">
-            {t.howItWorks.steps.map((step) => (
-              <article key={step.stepNumber} className="lp-timeline-item">
-                <span className="lp-timeline-dot" aria-hidden="true">
-                  {step.stepNumber}
-                </span>
-                <div className="lp-timeline-head">
-                  <h3 className="lp-timeline-title">{step.title}</h3>
-                  <span className={statusClass(step.status)}>
-                    {t.preview.statusLabels[step.status]}
-                  </span>
-                </div>
-                <p className="lp-bento-desc">{step.description}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 4 Interaction Modes — Interactive Selector + Visual Stage */}
-      <section className="lp-section lp-section--linen" aria-labelledby="lp-modes-heading">
-        <div className="lp-container">
-          <div className="lp-section-header">
-            <p className="lp-section-kicker">{t.modes.eyebrow}</p>
-            <h2 id="lp-modes-heading" className="lp-section-title">
-              {t.modes.title}
-            </h2>
-            <p className="lp-section-subtitle">{t.modes.subtitle}</p>
-          </div>
-
-          <div className="lp-modes-layout">
-            <div className="lp-modes-list" role="group" aria-label={t.modes.title}>
-              {t.modes.items.map((mode, idx) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  className="lp-mode-btn"
-                  aria-pressed={selectedModeIndex === idx}
-                  onClick={() => setSelectedModeIndex(idx)}
-                >
-                  <div className="lp-mode-btn-top">
-                    <span className="lp-mode-title">{mode.title}</span>
-                    <span className={statusClass(mode.status)}>
-                      {t.preview.statusLabels[mode.status]}
-                    </span>
-                  </div>
-                  <span className="lp-mode-summary">{mode.audience}</span>
+      <MemoryNetwork />
+      <section id="voices" className="voice-section" aria-labelledby="lp-modes-heading">
+        <h2 id="lp-modes-heading">{modes.title} <em>{modes.emphasis}</em></h2>
+        <VoicePreview />
+        <div className="voice-modes lp-container">
+          <h3>{modes.eyebrow}</h3>
+          <div role="group" aria-label={modes.eyebrow} className="voice-mode-options">
+            {modes.items.map((item, i) => {
+              const Icon = icons[i];
+              return (
+                <button key={item.id} type="button" aria-pressed={selected === i} onClick={() => setSelected(i)}>
+                  <Icon size={21} aria-hidden="true" />{item.title}
                 </button>
-              ))}
-            </div>
-
-            {activeMode && (
-              <div className="lp-mode-visual-card">
-                <div className="lp-mode-svg-box">
-                  <InteractionModesSvg mode={activeMode.id} />
-                </div>
-                <div className="lp-bento-top">
-                  <span className="lp-bento-tag">{activeMode.audience}</span>
-                  <span className={statusClass(activeMode.status)}>
-                    {t.preview.statusLabels[activeMode.status]}
-                  </span>
-                </div>
-                <h3 className="lp-bento-title" style={{ marginBottom: 0 }}>
-                  {activeMode.title}
-                </h3>
-                <p className="lp-bento-desc">{activeMode.description}</p>
-                <p className="lp-mode-care-note">{t.modes.note}</p>
-              </div>
-            )}
+              );
+            })}
           </div>
+          <div className="voice-mode-info" aria-live="polite">
+            <strong>{mode.audience}</strong>
+            <span className={`lp-status lp-status--${mode.status}`}>{preview.statusLabels[mode.status]}</span>
+            <p>{mode.description}</p>
+          </div>
+          <small>{modes.note}</small>
         </div>
       </section>
     </>

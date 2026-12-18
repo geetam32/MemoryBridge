@@ -1,0 +1,216 @@
+.mg-scene {
+  scroll-margin-top: 75px;
+  --travel: 0;
+  --x: 0;
+  --y: 0;
+  --gold: #ffda9c;
+  --script: 'Caveat', 'Noto Sans Telugu', cursive;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: grid;
+  place-items: center;
+  min-height: clamp(740px, calc(100svh - 75px), 1050px);
+  padding-block: 155px;
+  text-align: center;
+  color: #fffaf2;
+  background:
+    radial-gradient(ellipse at 85% 95%, #7f4c864d, transparent 40%),
+    radial-gradient(ellipse at 15% 10%, #4842a152, transparent 47%),
+    radial-gradient(ellipse at center, #322965, #131039 54%, #07081e);
+}
+
+.mg-sky, .mg-album {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mg-sky {
+  z-index: -1;
+  fill: var(--gold);
+  filter: drop-shadow(0 0 5px #ffb655);
+}
+
+.mg-sky ellipse {
+  fill: none;
+  stroke: #ffdcb338;
+  stroke-width: .7;
+}
+
+.mg-copy {
+  width: min(50%, 820px);
+  padding: 26px 0;
+}
+
+.mg-copy > svg {
+  color: var(--gold);
+  fill: currentColor;
+  filter: drop-shadow(0 0 14px #ffa940);
+}
+
+.mg-copy h2 {
+  font: 400 clamp(3rem, 6vw, 6.75rem)/1.01 'Instrument Serif', Georgia, serif;
+  letter-spacing: -.035em;
+  margin: 18px auto 24px;
+  color: inherit;
+}
+
+.mg-copy em {
+  display: block;
+  color: var(--gold);
+}
+
+.lp-root[data-lang='te'] .mg-copy h2 {
+  font: 600 clamp(2rem, 3.8vw, 4rem)/1.45 var(--font-sans);
+  letter-spacing: normal;
+}
+
+.mg-copy p {
+  margin: auto;
+  max-width: min(90%, 46ch);
+  color: #e3dff4;
+  font-size: clamp(1rem, 1.28vw, 1.2rem);
+  line-height: 1.75;
+  text-wrap: balance;
+}
+
+.mg-scene button {
+  color: inherit;
+  cursor: pointer;
+}
+
+.mg-copy button, .mg-dialog button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  border-radius: 40px;
+  border: 1px solid #ffdeae8a;
+  min-height: 46px;
+  min-width: 46px;
+  background: #ffffff0a;
+  font: 600 .95rem var(--font-sans);
+}
+
+.mg-copy button {
+  margin-top: 30px;
+  padding: 14px 24px;
+  color: var(--gold);
+}
+
+.mg-copy button:hover, .mg-dialog button:hover {
+  background: var(--gold);
+  color: #181438;
+}
+
+.mg-album {
+  perspective: 1200px;
+  transform-style: preserve-3d;
+}
+
+.mg-album button {
+  --depth: 1;
+  position: absolute;
+  pointer-events: auto;
+  top: var(--top);
+  left: var(--left);
+  width: min(var(--width), 335px);
+  padding: clamp(5px, .58vw, 12px);
+  background: #fff8e9;
+  border: none;
+  border-radius: 3px;
+  box-shadow: 0 22px 65px #03021299, 0 0 35px #ffc77a17;
+  transform:
+    translate(-50%, -50%)
+    translate3d(calc(var(--x) * var(--depth) * 30px),
+      calc((var(--travel) * -76px + var(--y) * 30px) * var(--depth)),
+      calc(var(--travel) * var(--depth) * 125px))
+    rotateZ(var(--angle)) rotateY(calc(var(--x) * 16deg)) rotateX(calc(var(--y) * -16deg));
+  transition: transform .45s ease-out;
+}
+
+.mg-album button:nth-child(1) { --left: 18%; --top: 21%; --width: 19%; --angle: -11deg; }
+.mg-album button:nth-child(2) { --left: 83%; --top: 22%; --width: 18%; --angle: 10deg; --depth: .8; }
+.mg-album button:nth-child(3) { --left: 10%; --top: 52%; --width: 15%; --angle: 8deg; --depth: 1.5; }
+.mg-album button:nth-child(4) { --left: 89%; --top: 52%; --width: 16%; --angle: -9deg; --depth: 1.4; }
+.mg-album button:nth-child(5) { --left: 20%; --top: 81%; --width: 18%; --angle: 9deg; --depth: .7; }
+.mg-album button:nth-child(6) { --left: 80%; --top: 81%; --width: 16%; --angle: -12deg; }
+
+.mg-album img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.48;
+  object-fit: cover;
+}
+
+.mg-album span {
+  display: block;
+  color: #352642;
+  font: 500 clamp(1rem, 1.7vw, 1.7rem)/1.3 var(--script);
+  padding-top: 4px;
+}
+
+.mg-album button:is(:hover,:focus-visible) {
+  transform: translate(-50%, -50%) translateZ(90px) rotate(-2deg);
+  z-index: 1;
+}
+
+body:has(.mg-dialog[open]) { overflow: hidden; }
+
+.mg-dialog {
+  width: min(92vw, 570px);
+  max-height: 90svh;
+  margin: auto;
+  padding: 12px;
+  background: #fff8e9;
+  color: #261c39;
+  border: none;
+  border-radius: 5px;
+}
+
+.mg-dialog::backdrop {
+  background: #090720db;
+  backdrop-filter: blur(10px);
+}
+
+.mg-dialog img {
+  width: 100%;
+  height: min(38svh, 350px);
+  object-fit: cover;
+}
+
+.mg-dialog h3 {
+  font: 500 2.25rem/1.3 var(--script);
+  margin: 14px auto;
+}
+
+.mg-dialog p { margin: 0 auto; max-width: 46ch; padding-inline: 12px; }
+.mg-dialog footer { display: flex; justify-content: center; align-items: center; gap: 28px; margin: 20px 0 4px; }
+.mg-dialog button { border-color: #261c3933; }
+.mg-dialog .mg-close { position: absolute; top: 20px; right: 20px; background: #fff8e9; }
+
+@media (max-width: 850px) {
+  .mg-scene { padding-block: clamp(155px, 30vw, 255px); }
+  .mg-copy { width: 94%; }
+  .mg-copy h2 { font-size: clamp(2.5rem, 11.5vw, 4.5rem); }
+  .mg-album button:nth-child(n) {
+    --width: 29%;
+    --depth: .2;
+    --top: clamp(96px, 17vw, 145px);
+    --left: 17%;
+  }
+  .mg-album button:nth-child(n+4) { --top: calc(100% - clamp(96px, 17vw, 145px)); }
+  .mg-album button:nth-child(3n+2) { --left: 50%; }
+  .mg-album button:nth-child(3n) { --left: 83%; }
+  .mg-album span { font-size: clamp(.78rem, 3.4vw, 1.3rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-album button:nth-child(n) {
+    transform: translate(-50%, -50%) rotate(var(--angle));
+    transition: none;
+  }
+}
