@@ -74,7 +74,7 @@ class PatientRead(BaseModel):
 
 class PatientAccessCreate(BaseModel):
     caregiver_id: UUID
-    role: Literal["owner", "family"] = "family"
+    role: Literal["owner", "co_admin", "care_provider", "contributor", "family"] = "contributor"
 
 
 class PatientAccessUpdate(BaseModel):
@@ -85,7 +85,41 @@ class PatientAccessRead(BaseModel):
     id: str
     caregiver_id: str
     patient_id: str
-    role: Literal["owner", "family"]
+    role: Literal["owner", "co_admin", "care_provider", "contributor", "family"]
     status: Literal["active", "revoked"]
     created_at: datetime
     updated_at: datetime
+
+
+class PatientInvitationCreate(BaseModel):
+    invited_email: str = Field(min_length=5, max_length=254)
+    role: Literal["co_admin", "care_provider", "contributor"] = "contributor"
+    expires_in_hours: int = Field(default=72, ge=1, le=720)
+
+    @field_validator("invited_email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        trimmed = value.strip().lower()
+        if "@" not in trimmed or "." not in trimmed.split("@")[-1]:
+            raise ValueError("Please enter a valid email address.")
+        return trimmed
+
+
+class PatientInvitationRead(BaseModel):
+    id: str
+    patient_id: str
+    invited_email: str
+    role: Literal["co_admin", "care_provider", "contributor"]
+    status: Literal["pending", "accepted", "cancelled", "expired"]
+    expires_at: datetime
+    invited_by: str
+    accepted_by: str | None = None
+    accepted_at: datetime | None = None
+    cancelled_by: str | None = None
+    cancelled_at: datetime | None = None
+    created_at: datetime
+    invitation_token: str | None = None
+
+
+class PatientInvitationAcceptRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=256)

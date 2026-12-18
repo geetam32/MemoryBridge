@@ -1,15 +1,36 @@
-from functools import lru_cache
+import threading
+import httpx
 from supabase import Client, create_client
+from supabase.lib.client_options import SyncClientOptions
 
 from app.core.config import settings
 from app.core.errors import AppError
 
+_thread_local_supabase = threading.local()
 
-@lru_cache(maxsize=1)
+
 def get_supabase_admin() -> Client:
     if not settings.SUPABASE_URL or not settings.SUPABASE_SERVICE_ROLE_KEY:
         raise AppError(500, "INTERNAL_ERROR", "Supabase backend credentials are not configured.")
-    return create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+    cache_key = (settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+    cached_key = getattr(_thread_local_supabase, "key", None)
+    cached_client = getattr(_thread_local_supabase, "client", None)
+    if cached_client is not None and cached_key == cache_key:
+        return cached_client
+    client = create_client(
+        settings.SUPABASE_URL,
+        settings.SUPABASE_SERVICE_ROLE_KEY,
+        options=SyncClientOptions(
+            httpx_client=httpx.Client(
+                http2=False,
+                timeout=30.0,
+                transport=httpx.HTTPTransport(retries=3),
+            )
+        ),
+    )
+    _thread_local_supabase.key = cache_key
+    _thread_local_supabase.client = client
+    return client
 
 
 class PatientRepository:
@@ -19,12 +40,29 @@ class PatientRepository:
     def get_caregiver_profile(self, caregiver_id: str) -> dict | None:
         resp = (
             self.client.table("caregiver_profiles")
-            .select("id, display_name, created_at")
+            .select("*")
             .eq("id", caregiver_id)
             .limit(1)
             .execute()
         )
         return resp.data[0] if resp.data else None
+
+    def update_caregiver_profile(self, caregiver_id: str, updates: dict) -> dict | None:
+        resp = (
+            self.client.table("caregiver_profiles")
+            .upsert({"id": caregiver_id, **updates}, on_conflict="id")
+            .execute()
+        )
+        return resp.data[0] if resp.data else None
+
+    def list_access_for_caregiver(self, caregiver_id: str) -> list[dict]:
+        resp = (
+            self.client.table("caregiver_patient_access")
+            .select("id, patient_id, role, status")
+            .eq("caregiver_id", caregiver_id)
+            .execute()
+        )
+        return resp.data or []
 
     def create_patient(
         self,
@@ -147,3 +185,105 @@ class PatientRepository:
             .execute()
         )
         return len(resp.data or [])
+
+    # ------------------------------------------------------------------
+    # Patient Invitations (requires migration 009)
+    # ------------------------------------------------------------------
+
+    def create_invitation(self, payload: dict) -> dict:
+        try:
+            resp = self.client.table("patient_invitations").insert(payload).execute()
+            return resp.data[0]
+        except Exception as exc:
+            if "patient_invitations" in str(exc).lower() or "does not exist" in str(exc).lower():
+                raise AppError(
+                    503,
+                    "INVITATIONS_SCHEMA_UNAVAILABLE",
+                    "Invitation schema is not available in the active database.",
+                ) from exc
+            raise
+
+    def list_invitations_for_patient(self, patient_id: str) -> list[dict]:
+        try:
+            resp = (
+                self.client.table("patient_invitations")
+                .select("*")
+                .eq("patient_id", patient_id)
+                .order("created_at", desc=True)
+                .execute()
+            )
+            return resp.data or []
+        except Exception:
+            return []
+
+    def get_invitation_by_id(self, invitation_id: str, patient_id: str) -> dict | None:
+        try:
+            resp = (
+                self.client.table("patient_invitations")
+                .select("*")
+                .eq("id", invitation_id)
+                .eq("patient_id", patient_id)
+                .limit(1)
+                .execute()
+            )
+            return resp.data[0] if resp.data else None
+        except Exception:
+            return None
+
+    def cancel_invitation(self, invitation_id: str, patient_id: str, cancelled_by: str, cancelled_at: str) -> dict | None:
+        resp = (
+            self.client.table("patient_invitations")
+            .update({"status": "cancelled", "cancelled_by": cancelled_by, "cancelled_at": cancelled_at})
+            .eq("id", invitation_id)
+            .eq("patient_id", patient_id)
+            .eq("status", "pending")
+            .execute()
+        )
+        return resp.data[0] if resp.data else None
+
+    def list_pending_invitations_for_email(self, email: str) -> list[dict]:
+        try:
+            resp = (
+                self.client.table("patient_invitations")
+                .select("*")
+                .ilike("invited_email", email.strip().lower())
+                .eq("status", "pending")
+                .order("created_at", desc=True)
+                .execute()
+            )
+            return resp.data or []
+        except Exception:
+            return []
+
+    def accept_invitation_by_hash(self, *, token_hash: str, user_id: str, user_email: str) -> dict:
+        try:
+            resp = self.client.rpc(
+                "accept_patient_invitation",
+                {
+                    "p_token_hash": token_hash,
+                    "p_accepting_user_id": user_id,
+                    "p_accepting_email": user_email.strip().lower(),
+                },
+            ).execute()
+            if resp.data:
+                return resp.data[0] if isinstance(resp.data, list) else resp.data
+            raise AppError(404, "INVITATION_NOT_FOUND", "Invitation not found.")
+        except AppError:
+            raise
+        except Exception as exc:
+            msg = str(exc)
+            if "INVITATION_NOT_FOUND" in msg:
+                raise AppError(404, "INVITATION_NOT_FOUND", "Invitation not found.") from exc
+            if "INVITATION_EXPIRED" in msg:
+                raise AppError(410, "INVITATION_EXPIRED", "This invitation has expired.") from exc
+            if "INVITATION_EMAIL_MISMATCH" in msg:
+                raise AppError(403, "INVITATION_EMAIL_MISMATCH", "This invitation was issued to a different email.") from exc
+            if "INVITATION_NOT_PENDING" in msg:
+                raise AppError(409, "INVITATION_ALREADY_USED", "This invitation is no longer pending.") from exc
+            if "accept_patient_invitation" in msg.lower() or "does not exist" in msg.lower():
+                raise AppError(
+                    503,
+                    "INVITATIONS_SCHEMA_UNAVAILABLE",
+                    "Invitation schema is not available in the active database.",
+                ) from exc
+            raise AppError(400, "INVITATION_ACCEPT_FAILED", "Could not accept invitation.") from exc

@@ -18,8 +18,10 @@ from app.media.ffmpeg_composer import (
     SlideSpec,
     compose_memory_video,
     compose_slideshow_film,
+    probe_duration_seconds,
 )
 from app.providers.image_to_video import magic_hour_provider, replicate_provider
+from app.providers.speech import speech_provider
 from app.repositories.patient_repository import get_supabase_admin
 
 logger = logging.getLogger(__name__)
@@ -143,6 +145,125 @@ def _download_storage_audio(client: Any, bucket: str, path: str, dest: Path) -> 
     return dest
 
 
+def _synthesize_tts_chunk(text: str, language: str, dest_base: Path) -> Path | None:
+    """Synthesize spoken narration audio via SpeechProvider, with Windows SAPI fallback."""
+    clean = " ".join(text.split()).strip()
+    if not clean:
+        return None
+    try:
+        audio_bytes, mime, _model, _lat = speech_provider.synthesize(text=clean, language=language)
+        ext = "mp3" if "mpeg" in mime or "mp3" in mime else "wav"
+        out = dest_base.with_suffix(f".{ext}")
+        out.write_bytes(audio_bytes)
+        return out
+    except Exception as exc:
+        logger.warning("Primary TTS failed for video narration (%s), trying local SAPI fallback.", type(exc).__name__)
+        if os.name == "nt":
+            out = dest_base.with_suffix(".wav")
+            ps_script = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "$s.Rate = -1; "
+                "$s.SetOutputToWaveFile($env:MEMORA_TTS_OUT); "
+                "$s.Speak($env:MEMORA_TTS_TEXT); "
+                "$s.Dispose()"
+            )
+            env = dict(os.environ, MEMORA_TTS_OUT=str(out), MEMORA_TTS_TEXT=clean)
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_script],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=45,
+            )
+            if res.returncode == 0 and out.exists() and out.stat().st_size > 0:
+                return out
+    return None
+
+
+def _build_synthesized_film_narration(
+    *,
+    storyboard: list[dict[str, Any]],
+    explicit_text: str | None,
+    language: str,
+    tmp_dir: Path,
+) -> Path | None:
+    """Build a continuous or chapter-aligned narration WAV spanning the storyboard."""
+    texts_with_offsets: list[tuple[int, str]] = []
+    if explicit_text and explicit_text.strip():
+        texts_with_offsets.append((400, explicit_text.strip()))
+    else:
+        # Collect unique memory descriptions in storyboard appearance order + slide index where each memory starts
+        seen_memories: set[str] = set()
+        memory_entries: list[tuple[int, str]] = []
+        for idx, scene in enumerate(storyboard):
+            mid = str(scene.get("memory_id") or f"slide-{idx}")
+            if mid in seen_memories:
+                continue
+            seen_memories.add(mid)
+            title = (scene.get("title") or "").strip()
+            body = (scene.get("memory_caption") or scene.get("caption") or "").strip()
+            line = f"{title}. {body}" if title and body and title.lower() not in body.lower() else (body or title)
+            if line:
+                memory_entries.append((idx, line.rstrip(". ") + "."))
+
+        if not memory_entries:
+            return None
+
+        # Group memories into at most 3 natural spoken chapters so voice & pacing stay calm across multi-memory films
+        chunk_size = max(1, (len(memory_entries) + 2) // 3) if len(memory_entries) > 4 else len(memory_entries)
+        for c_start in range(0, len(memory_entries), chunk_size):
+            chunk = memory_entries[c_start : c_start + chunk_size]
+            first_slide_idx = chunk[0][0]
+            avg_slide_step = 3.5 if len(storyboard) > 10 else 4.5
+            offset_ms = 400 if first_slide_idx == 0 else int(first_slide_idx * avg_slide_step * 1000)
+            chapter_text = " ".join(item[1] for item in chunk)
+            texts_with_offsets.append((offset_ms, chapter_text))
+
+    rendered_parts: list[tuple[int, Path]] = []
+    for i, (offset_ms, txt) in enumerate(texts_with_offsets):
+        part_path = _synthesize_tts_chunk(txt, language, tmp_dir / f"tts_part_{i:02d}")
+        if part_path and part_path.exists():
+            rendered_parts.append((offset_ms, part_path))
+
+    if not rendered_parts:
+        return None
+    if len(rendered_parts) == 1:
+        return rendered_parts[0][1]
+
+    # Sequentialize without overlap: push each subsequent chapter start at least past the prior chapter's end
+    adjusted_parts: list[tuple[int, Path]] = []
+    min_next_ms = 0
+    for target_ms, p in rendered_parts:
+        dur_ms = int(probe_duration_seconds(p) * 1000)
+        start_ms = max(target_ms, min_next_ms)
+        adjusted_parts.append((start_ms, p))
+        min_next_ms = start_ms + dur_ms + 700
+
+    combined_wav = tmp_dir / "combined_tts_narration.wav"
+    cmd = ["ffmpeg", "-y"]
+    filters: list[str] = []
+    labels: list[str] = []
+    for i, (ms, p) in enumerate(adjusted_parts):
+        cmd.extend(["-i", str(p)])
+        lbl = f"[c{i}]"
+        filters.append(f"[{i}:a]aresample=24000,aformat=channel_layouts=mono,adelay={ms}|{ms}{lbl}")
+        labels.append(lbl)
+    cmd.extend(
+        [
+            "-filter_complex",
+            f"{';'.join(filters)};{''.join(labels)}amix=inputs={len(labels)}:duration=longest:normalize=0[aout]",
+            "-map",
+            "[aout]",
+            str(combined_wav),
+        ]
+    )
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if res.returncode != 0 or not combined_wav.exists():
+        return rendered_parts[0][1]
+    return combined_wav
+
+
 def process_video_job(
     job_id: str,
     sb: Any | None = None,
@@ -181,7 +302,7 @@ def process_video_job(
         with tempfile.TemporaryDirectory(prefix=f"mb_video_{job_id[:8]}_") as tmp_dir_str:
             tmp_dir = Path(tmp_dir_str)
 
-            # Resolve optional film-wide narration recording
+            # Resolve optional film-wide narration (uploaded recording first, otherwise AI synthesized narration)
             narration_local: Path | None = None
             film_nar = input_snapshot.get("narration") or settings_json.get("narration")
             if isinstance(film_nar, dict) and film_nar.get("storage_path"):
@@ -190,10 +311,21 @@ def process_video_job(
                 narration_local = _download_storage_audio(
                     client, nar_bucket, film_nar["storage_path"], tmp_dir / f"film_narration{nar_ext}"
                 )
+            elif bool(settings_json.get("enable_narration") or input_snapshot.get("enable_narration") or settings_json.get("narration_text")):
+                nar_lang = str(settings_json.get("language") or input_snapshot.get("language") or "en")
+                nar_txt = settings_json.get("narration_text") or input_snapshot.get("narration_text")
+                narration_local = _build_synthesized_film_narration(
+                    storyboard=storyboard,
+                    explicit_text=nar_txt,
+                    language=nar_lang,
+                    tmp_dir=tmp_dir,
+                )
 
             # Resolve optional permitted background music track
             music_local: Path | None = None
             music_info = input_snapshot.get("music") or settings_json.get("music")
+            if not music_info and settings_json.get("music_track_id"):
+                music_info = {"id": str(settings_json["music_track_id"])}
             if isinstance(music_info, dict):
                 if music_info.get("storage_bucket") and music_info.get("storage_path"):
                     mus_ext = Path(music_info["storage_path"]).suffix or ".mp3"

@@ -17,6 +17,7 @@ __pycache__/
 *env.txt
 memorybridgebackend.env.txt
 *.local
+demo-credentials.local.json
 
 # Logs and temporary media
 *.log

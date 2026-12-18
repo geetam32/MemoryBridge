@@ -359,7 +359,7 @@ export function useVideoJobsQuery(patientId: string | null) {
     enabled: Boolean(patientId),
     refetchInterval: (query) => {
       const data = query.state.data;
-      if (data?.some((j) => ['queued', 'planning', 'generating_clips', 'composing'].includes(j.status))) {
+      if (data?.some((j) => ['queued', 'planning', 'generating_clips', 'composing', 'rendering'].includes(j.status))) {
         return 4000;
       }
       return false;
@@ -389,6 +389,9 @@ export function useCreateVideoJobMutation(patientId: string | null) {
       memory_ids?: string[];
       collection_id?: string | null;
       narration_media_id?: string | null;
+      enable_narration?: boolean;
+      narration_text?: string | null;
+      language?: string;
       music_track_id?: string | null;
       provider?: 'ffmpeg_slideshow' | 'magichour' | 'replicate';
       aspect_ratio?: '16:9' | '9:16';

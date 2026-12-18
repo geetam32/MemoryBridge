@@ -4,7 +4,8 @@ from app.api.deps import get_current_user, get_patient_service
 from app.core.errors import AppError
 from app.core.security import AuthenticatedUser
 from app.repositories.patient_repository import get_supabase_admin
-from app.schemas.auth import CaregiverRead, CaregiverRegister
+from app.schemas.auth import CaregiverProfileUpdate, CaregiverRead, CaregiverRegister
+from app.schemas.patient import PatientAccessRead, PatientInvitationAcceptRequest, PatientInvitationRead
 from app.services.patient_service import PatientService
 
 router = APIRouter(tags=["auth"])
@@ -40,4 +41,47 @@ def get_me(
     current_user: AuthenticatedUser = Depends(get_current_user),
     service: PatientService = Depends(get_patient_service),
 ) -> CaregiverRead:
-    return service.get_me(user_id=current_user.id, email=current_user.email)
+    return service.get_me(
+        user_id=current_user.id,
+        email=current_user.email,
+        email_verified=current_user.email_verified,
+    )
+
+
+@router.patch("/me", response_model=CaregiverRead)
+def update_me(
+    payload: CaregiverProfileUpdate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: PatientService = Depends(get_patient_service),
+) -> CaregiverRead:
+    return service.update_me(
+        user_id=current_user.id,
+        email=current_user.email,
+        email_verified=current_user.email_verified,
+        payload=payload,
+    )
+
+
+@router.get("/invitations/mine", response_model=list[PatientInvitationRead])
+def list_my_invitations(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: PatientService = Depends(get_patient_service),
+):
+    return service.list_my_invitations(
+        email=current_user.email,
+        email_verified=current_user.email_verified,
+    )
+
+
+@router.post("/invitations/accept", response_model=PatientAccessRead)
+def accept_invitation(
+    payload: PatientInvitationAcceptRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: PatientService = Depends(get_patient_service),
+):
+    return service.accept_invitation(
+        user_id=current_user.id,
+        email=current_user.email,
+        email_verified=current_user.email_verified,
+        raw_token=payload.token,
+    )

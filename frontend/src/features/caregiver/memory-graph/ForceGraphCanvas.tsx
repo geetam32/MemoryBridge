@@ -99,11 +99,11 @@ function drawShape(
 }
 
 function stepForcePhysics(nodes: SimNode[], links: SimLink[], alpha: number) {
-  const repulsion = 2400;
-  const springLen = 110;
-  const springK = 0.06;
-  const centerK = 0.015;
-  const damping = 0.78;
+  const repulsion = 7200;
+  const springLen = 170;
+  const springK = 0.05;
+  const centerK = 0.012;
+  const damping = 0.76;
 
   for (let i = 0; i < nodes.length; i++) {
     const a = nodes[i];
@@ -111,7 +111,7 @@ function stepForcePhysics(nodes: SimNode[], links: SimLink[], alpha: number) {
       const b = nodes[j];
       const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const distSq = Math.max(25, dx * dx + dy * dy);
+      const distSq = Math.max(40, dx * dx + dy * dy);
       const dist = Math.sqrt(distSq);
       const force = (repulsion / distSq) * alpha;
       const fx = (dx / dist) * force;
@@ -121,9 +121,9 @@ function stepForcePhysics(nodes: SimNode[], links: SimLink[], alpha: number) {
       b.vx += fx;
       b.vy += fy;
 
-      const minDist = a.radius + b.radius + 14;
+      const minDist = a.radius + b.radius + 54;
       if (dist < minDist) {
-        const push = (minDist - dist) * 0.25;
+        const push = (minDist - dist) * 0.35;
         const px = (dx / dist) * push;
         const py = (dy / dist) * push;
         a.vx -= px;
@@ -255,8 +255,8 @@ export function ForceGraphCanvas({
         radius,
         color: meta.color,
         shape: meta.shape,
-        x: prev?.x ?? Math.cos(idx * 0.7) * (80 + idx * 4),
-        y: prev?.y ?? Math.sin(idx * 0.7) * (80 + idx * 4),
+        x: prev?.x ?? Math.cos(idx * 0.7) * (180 + idx * 10),
+        y: prev?.y ?? Math.sin(idx * 0.7) * (180 + idx * 10),
         vx: 0,
         vy: 0,
       };
@@ -274,16 +274,14 @@ export function ForceGraphCanvas({
 
     simNodesRef.current = sNodes;
     simLinksRef.current = sLinks;
-    alphaRef.current = 1.0;
 
-    if (reducedMotion) {
-      for (let step = 0; step < 80; step++) {
-        stepForcePhysics(sNodes, sLinks, 0.5);
-      }
-      alphaRef.current = 0;
+    // Warm-start layout so nodes open cleanly separated without overlapping
+    for (let step = 0; step < 120; step++) {
+      stepForcePhysics(sNodes, sLinks, Math.max(0.2, 1 - step / 120));
     }
+    alphaRef.current = reducedMotion ? 0 : 0.25;
 
-    setTimeout(() => fitToScreen(), 250);
+    setTimeout(() => fitToScreen(), 120);
   }, [nodes, edges, reducedMotion, fitToScreen]);
 
   // Render loop
@@ -415,12 +413,39 @@ export function ForceGraphCanvas({
               ctx.setLineDash([]);
             }
 
-            // Label (level-of-detail)
-            if (k > 0.45 || isSelected || isSearchHit || n.raw.entity_type === 'patient') {
-              ctx.font = `${isSelected ? '600 ' : ''}${Math.max(10, 12 / Math.sqrt(k))}px sans-serif`;
+            // Label (level-of-detail with clean pill backdrop; hide raw media filenames unless zoomed/active)
+            const isMediaLeaf = ['photograph', 'video', 'audio'].includes(n.raw.entity_type);
+            const showLabel =
+              isSelected ||
+              n.id === hoveredId ||
+              isSearchHit ||
+              n.raw.entity_type === 'patient' ||
+              (!isMediaLeaf && k > 0.52) ||
+              (isMediaLeaf && k > 1.05);
+
+            if (showLabel) {
+              const labelText = n.raw.name.length > 22 ? `${n.raw.name.slice(0, 20)}…` : n.raw.name;
+              const fontSize = Math.max(10, 12 / Math.sqrt(k));
+              ctx.font = `${isSelected ? '600 ' : ''}${fontSize}px sans-serif`;
+              const textW = ctx.measureText(labelText).width;
+              const ly = n.y + n.radius + 14 / Math.sqrt(k);
+              const padX = 5 / Math.sqrt(k);
+              const padY = 2.5 / Math.sqrt(k);
+
+              ctx.fillStyle = theme === 'dark' ? 'rgba(16, 19, 28, 0.82)' : 'rgba(255, 249, 239, 0.88)';
+              ctx.beginPath();
+              ctx.roundRect(
+                n.x - textW / 2 - padX,
+                ly - fontSize + padY,
+                textW + padX * 2,
+                fontSize + padY * 1.5,
+                4 / Math.sqrt(k),
+              );
+              ctx.fill();
+
               ctx.fillStyle = tokens.label;
               ctx.textAlign = 'center';
-              ctx.fillText(n.raw.name.slice(0, 26), n.x, n.y + n.radius + 14 / Math.sqrt(k));
+              ctx.fillText(labelText, n.x, ly);
             }
             ctx.restore();
           }

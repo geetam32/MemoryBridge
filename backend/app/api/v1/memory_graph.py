@@ -353,7 +353,7 @@ def generate_connected_video(
     for m in mems:
         imgs = media_by_mem.get(str(m["id"]), [])
         for img in imgs:
-            if len(storyboard) >= 5:
+            if len(storyboard) >= 30:
                 break
             source_media_ids.append(str(img["id"]))
             storyboard.append(
@@ -361,14 +361,15 @@ def generate_connected_video(
                     "memory_id": str(m["id"]),
                     "photo_id": str(img["id"]),
                     "title": m.get("title", "Memory"),
-                    "caption": m.get("caption") or m.get("title", ""),
+                    "caption": (img.get("alt_text") or "").strip() or m.get("caption") or m.get("title", ""),
+                    "memory_caption": m.get("caption") or m.get("title", ""),
                     "storage_bucket": img.get("storage_bucket", "memory-originals"),
                     "storage_path": img["storage_path"],
                     "motion_prompt": "Gentle slow zoom with calm natural lighting",
                     "duration_seconds": payload.duration_per_photo,
                 }
             )
-        if len(storyboard) >= 5:
+        if len(storyboard) >= 30:
             break
 
     if not storyboard:

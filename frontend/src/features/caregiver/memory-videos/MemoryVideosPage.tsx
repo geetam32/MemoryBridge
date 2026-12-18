@@ -26,7 +26,7 @@ import {
 } from '../../../lib/api/hooks';
 import { useActivePatient } from '../patient-profile/useActivePatient';
 
-const MAX_FILM_PHOTOS = 5;
+const MAX_FILM_MEMORIES = 10;
 
 export function MemoryVideosPage() {
   const { activePatient, activePatientId, status } = useActivePatient();
@@ -46,7 +46,10 @@ export function MemoryVideosPage() {
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
   const [selectedMemoryIds, setSelectedMemoryIds] = useState<string[]>([]);
   const [narrationMediaId, setNarrationMediaId] = useState<string>('');
-  const [musicTrackId, setMusicTrackId] = useState<string>('');
+  const [enableNarration, setEnableNarration] = useState<boolean>(true);
+  const [narrationText, setNarrationText] = useState<string>('');
+  const [narrationLanguage, setNarrationLanguage] = useState<string>('en');
+  const [musicTrackId, setMusicTrackId] = useState<string>('gentle_morning');
   const [paidConfirmed, setPaidConfirmed] = useState(false);
 
   const [confirmDeleteJob, setConfirmDeleteJob] = useState<ApiVideoJob | null>(null);
@@ -101,11 +104,21 @@ export function MemoryVideosPage() {
       setSelectedMemoryIds((prev) => prev.filter((id) => id !== memId));
       return;
     }
-    if (selectedMemoryIds.length >= MAX_FILM_PHOTOS) {
-      setFormError(`You can select up to ${MAX_FILM_PHOTOS} approved photos per film. Deselect one first.`);
+    if (selectedMemoryIds.length >= MAX_FILM_MEMORIES) {
+      setFormError(`You can select up to ${MAX_FILM_MEMORIES} approved memories per film. Deselect one first.`);
       return;
     }
     setSelectedMemoryIds((prev) => [...prev, memId]);
+  };
+
+  const selectBestMemories = () => {
+    setFormError(null);
+    const ranked = [...approvedPhotoMemories].sort((a, b) => {
+      const aCount = a.media.filter((m) => m.media_type === 'image' && m.upload_status === 'uploaded').length;
+      const bCount = b.media.filter((m) => m.media_type === 'image' && m.upload_status === 'uploaded').length;
+      return bCount - aCount;
+    });
+    setSelectedMemoryIds(ranked.slice(0, MAX_FILM_MEMORIES).map((m) => m.id));
   };
 
   const moveSelected = (idx: number, dir: -1 | 1) => {
@@ -140,6 +153,9 @@ export function MemoryVideosPage() {
         patient_id: activePatientId,
         memory_ids: selectedMemoryIds,
         narration_media_id: narrationMediaId || undefined,
+        enable_narration: !narrationMediaId && enableNarration,
+        narration_text: !narrationMediaId && enableNarration && narrationText.trim() ? narrationText.trim() : undefined,
+        language: narrationLanguage || activePatient.preferred_language || 'en',
         music_track_id: musicTrackId || undefined,
         title: title.trim() || 'Family Memory Film',
         provider,
@@ -181,13 +197,26 @@ export function MemoryVideosPage() {
           <form onSubmit={handleGenerate} style={{ display: 'grid', gap: '18px' }}>
             {/* Step 1: Visual Thumbnail Photo Selector */}
             <div>
-              <div style={{ fontWeight: 700, marginBottom: '8px' }}>
-                1. Select Approved Photos ({selectedMemoryIds.length}/{MAX_FILM_PHOTOS})
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                <div style={{ fontWeight: 700 }}>
+                  1. Select Approved Memories ({selectedMemoryIds.length}/{MAX_FILM_MEMORIES})
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <Button type="button" size="sm" variant="secondary" onClick={selectBestMemories}>
+                    Select Top 10 Memories
+                  </Button>
+                  {selectedMemoryIds.length > 0 && (
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedMemoryIds([])}>
+                      Clear
+                    </Button>
+                  )}
+                </div>
               </div>
               <div className="cg-grid-3">
                 {approvedPhotoMemories.map((m) => {
                   const checked = selectedMemoryIds.includes(m.id);
-                  const img = m.media.find((a) => a.media_type === 'image');
+                  const photoAssets = m.media.filter((a) => a.media_type === 'image' && a.upload_status === 'uploaded');
+                  const img = photoAssets[0] || m.media.find((a) => a.media_type === 'image');
                   const thumb = img?.thumbnail_url || img?.signed_url;
                   return (
                     <button
@@ -213,7 +242,12 @@ export function MemoryVideosPage() {
                           style={{ width: '100%', height: '110px', objectFit: 'cover', borderRadius: '10px' }}
                         />
                       )}
-                      <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{m.title}</div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{m.title}</span>
+                        <Badge tone={photoAssets.length > 1 ? 'mint' : 'grey'}>
+                          {photoAssets.length} {photoAssets.length === 1 ? 'photo' : 'photos'}
+                        </Badge>
+                      </div>
                     </button>
                   );
                 })}
@@ -319,24 +353,69 @@ export function MemoryVideosPage() {
               </div>
             </div>
 
-            {approvedAudioOptions.length > 0 && (
-              <div>
-                <label htmlFor="vid-narration" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
-                  Caregiver Audio Narration (optional)
-                </label>
-                <select
-                  id="vid-narration"
-                  value={narrationMediaId}
-                  onChange={(e) => setNarrationMediaId(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
-                >
-                  <option value="">No narration</option>
-                  {approvedAudioOptions.map((a) => (
-                    <option key={a.id} value={a.id}>{a.label}</option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/* Voice Narration Configuration */}
+            <div style={{ display: 'grid', gap: '10px', padding: '12px', borderRadius: '12px', background: 'var(--color-canvas)', border: '1px solid var(--color-border)' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={enableNarration}
+                  disabled={Boolean(narrationMediaId)}
+                  onChange={(e) => setEnableNarration(e.target.checked)}
+                />
+                <span>Include spoken voice narration from memory stories</span>
+              </label>
+
+              {enableNarration && !narrationMediaId && (
+                <div className="cg-grid-2">
+                  <div>
+                    <label htmlFor="vid-nar-lang" style={{ display: 'block', fontWeight: 600, marginBottom: '4px', fontSize: '0.9rem' }}>
+                      Narration Language
+                    </label>
+                    <select
+                      id="vid-nar-lang"
+                      value={narrationLanguage}
+                      onChange={(e) => setNarrationLanguage(e.target.value)}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                    >
+                      <option value="en">English</option>
+                      <option value="te">తెలుగు (Telugu)</option>
+                      <option value="mixed">Tenglish</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="vid-nar-text" style={{ display: 'block', fontWeight: 600, marginBottom: '4px', fontSize: '0.9rem' }}>
+                      Custom Narration Script (optional — auto-generated if empty)
+                    </label>
+                    <input
+                      id="vid-nar-text"
+                      value={narrationText}
+                      onChange={(e) => setNarrationText(e.target.value)}
+                      placeholder="Leave blank to narrate selected memories warmly"
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {approvedAudioOptions.length > 0 && (
+                <div>
+                  <label htmlFor="vid-narration" style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>
+                    Or Use Uploaded Caregiver Audio Recording (optional)
+                  </label>
+                  <select
+                    id="vid-narration"
+                    value={narrationMediaId}
+                    onChange={(e) => setNarrationMediaId(e.target.value)}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                  >
+                    <option value="">Synthesize narration from memories</option>
+                    {approvedAudioOptions.map((a) => (
+                      <option key={a.id} value={a.id}>{a.label}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
 
             {isPaidProvider && (
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: 'var(--color-warning-bg)', border: '1px solid var(--color-border)' }}>

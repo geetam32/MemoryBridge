@@ -15,6 +15,7 @@ ALLOWED_JWKS_ALGORITHMS = ["RS256", "ES256"]
 class AuthenticatedUser:
     id: str
     email: str | None = None
+    email_verified: bool = True
 
 
 @lru_cache(maxsize=1)
@@ -80,4 +81,9 @@ def verify_supabase_token(token: str) -> AuthenticatedUser:
     if not user_id or not isinstance(user_id, str):
         raise AppError(401, "UNAUTHENTICATED", "Token subject is missing.")
 
-    return AuthenticatedUser(id=user_id, email=payload.get("email"))
+    user_meta = payload.get("user_metadata") if isinstance(payload.get("user_metadata"), dict) else {}
+    email_verified = True
+    if payload.get("email_verified") is False or user_meta.get("email_verified") is False:
+        email_verified = False
+
+    return AuthenticatedUser(id=user_id, email=payload.get("email"), email_verified=email_verified)

@@ -11,9 +11,12 @@ import {
   Sparkles,
   UserCheck,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../../../components/caregiver/PageHeader';
-import { AsyncErrorBlock, AsyncLoadingBlock } from '../../../components/ui/AsyncStateBar';
+import { AsyncErrorBlock, AsyncLoadingBlock, SuccessBanner } from '../../../components/ui/AsyncStateBar';
+import { apiRequest } from '../../../lib/api/client';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -38,7 +41,10 @@ function sanitizeCaregiverLink(path: string | null | undefined): string | null {
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const { activePatient, activePatientId, status } = useActivePatient();
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [approvedBanner, setApprovedBanner] = useState<string | null>(null);
   const memoriesQuery = useMemoriesQuery(activePatientId);
   const sessionsQuery = useSessionsQuery(activePatientId);
   const videosQuery = useVideoJobsQuery(activePatientId);
@@ -99,12 +105,28 @@ export function DashboardPage() {
   };
 
   const prefs = activePatient.accessibility_preferences;
+  const relationshipNote = prefs?.notes ? ` · ${prefs.notes}` : '';
+
+  const handleQuickApprove = async (memoryId: string, title: string) => {
+    setApprovingId(memoryId);
+    setApprovedBanner(null);
+    try {
+      await apiRequest(`/api/v1/patients/${activePatientId}/memories/${memoryId}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ note: 'Approved from Caregiver Overview' }),
+      });
+      await qc.invalidateQueries({ queryKey: ['memories', activePatientId] });
+      setApprovedBanner(`"${title}" is now approved and visible in Lakshmi's Patient View.`);
+    } finally {
+      setApprovingId(null);
+    }
+  };
 
   return (
     <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
       <PageHeader
         title="Caregiver Overview"
-        subtitle={`Managing ${activePatient.display_name} · Language: ${activePatient.preferred_language.toUpperCase()} · Mode: ${prefs?.interface_mode || 'independent'}`}
+        subtitle={`Managing ${activePatient.display_name}${relationshipNote} · Language: ${activePatient.preferred_language.toUpperCase()} · Mode: ${prefs?.interface_mode || 'independent'}`}
         actions={
           <>
             <Link to="/caregiver/memories">
@@ -264,6 +286,17 @@ export function DashboardPage() {
             </Link>
           }
         >
+          {approvedBanner && (
+            <div style={{ marginBottom: '12px', display: 'grid', gap: '8px' }}>
+              <SuccessBanner message={approvedBanner} />
+              <Link to="/patient">
+                <Button variant="primary" size="sm">
+                  <UserCheck size={15} aria-hidden="true" />
+                  Open Patient View
+                </Button>
+              </Link>
+            </div>
+          )}
           {memoriesQuery.isLoading ? (
             <AsyncLoadingBlock label="Loading pending reviews..." />
           ) : pendingMemories.length === 0 ? (
@@ -292,11 +325,22 @@ export function DashboardPage() {
                       {mem.category} · {mem.language.toUpperCase()}
                     </div>
                   </div>
-                  <Link to={`/caregiver/memories/${mem.id}`}>
-                    <Button variant="secondary" size="sm">
-                      Review <ArrowRight size={14} aria-hidden="true" />
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={approvingId === mem.id}
+                      onClick={() => handleQuickApprove(mem.id, mem.title)}
+                    >
+                      <CheckCircle2 size={14} aria-hidden="true" />
+                      {approvingId === mem.id ? 'Approving…' : 'Approve'}
                     </Button>
-                  </Link>
+                    <Link to={`/caregiver/memories/${mem.id}`}>
+                      <Button variant="secondary" size="sm">
+                        Review <ArrowRight size={14} aria-hidden="true" />
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
               ))}
             </div>

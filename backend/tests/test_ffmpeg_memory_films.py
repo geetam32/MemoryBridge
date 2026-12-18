@@ -381,3 +381,89 @@ def test_end_to_end_api_versioning_approval_withdrawal_retry_and_claiming(tmp_pa
             assert r_retry.json()["status"] == "queued"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_multi_memory_up_to_ten_and_synthesized_narration(tmp_path: Path, monkeypatch):
+    """Submitting 10 multi-photo memories with enable_narration=True renders H.264 + AAC narration."""
+    photo_bytes = _make_photo(tmp_path / "p.jpg", (640, 480), (90, 130, 110)).read_bytes()
+    tts_wav_bytes = _make_speech_wav(tmp_path / "tts.wav", duration=2.0).read_bytes()
+
+    memories = []
+    media = []
+    blobs = {}
+    for i in range(10):
+        mid = f"mem-{i}"
+        memories.append(
+            {
+                "id": mid,
+                "patient_id": "patient-1",
+                "title": f"Memory {i + 1}",
+                "caption": f"Story caption {i + 1}",
+                "approval_status": "approved",
+                "approved_at": "2026-12-01T10:00:00Z",
+                "updated_at": "2026-12-01T10:00:00Z",
+            }
+        )
+        for j in range(3):
+            pid = f"photo-{i}-{j}"
+            path = f"patient/patient-1/memories/{mid}/{pid}.jpg"
+            media.append(
+                {
+                    "id": pid,
+                    "memory_id": mid,
+                    "patient_id": "patient-1",
+                    "media_type": "image",
+                    "upload_status": "uploaded",
+                    "storage_bucket": "memory-originals",
+                    "storage_path": path,
+                    "alt_text": f"Memory {i + 1} slide {j + 1}",
+                    "sort_order": j,
+                }
+            )
+            blobs[f"memory-originals/{path}"] = photo_bytes
+
+    db = {
+        "memories": memories,
+        "memory_media": media,
+        "permitted_music_tracks": [{"id": "gentle_morning", "title": "Gentle Morning", "mood": "calm", "is_active": True}],
+        "video_jobs": [],
+        "notifications": [],
+    }
+    fake_sb = _FakeSupabase(db, blobs)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id="caregiver-1", email="c@example.com")
+    app.dependency_overrides[get_patient_repository] = lambda: _FakePatientRepo()
+
+    try:
+        with (
+            patch("app.api.v1.videos.get_supabase_admin", return_value=fake_sb),
+            patch("app.api.v1.videos.process_video_job", side_effect=lambda *a, **kw: None),
+            patch(
+                "app.workers.video_worker.speech_provider.synthesize",
+                return_value=(tts_wav_bytes, "audio/wav", "test-tts", 5),
+            ),
+        ):
+            client = TestClient(app)
+            r_create = client.post(
+                "/api/v1/videos",
+                json={
+                    "patient_id": "patient-1",
+                    "title": "Ten Best Memories Film",
+                    "memory_ids": [f"mem-{i}" for i in range(10)],
+                    "enable_narration": True,
+                    "music_track_id": "gentle_morning",
+                    "language": "en",
+                },
+            )
+            assert r_create.status_code == 202
+            job = r_create.json()
+            assert len(job["storyboard_json"]) == 30
+            assert len(job["source_memory_ids"]) == 10
+
+            res_render = process_video_job(job["id"], sb=fake_sb, worker_id="worker-nar")
+            assert res_render["status"] == "ready"
+            meta = res_render["output_metadata_json"]
+            assert meta["has_audio"] is True
+            assert meta["audio_codec"] == "aac"
+            assert meta["video_codec"] == "h264"
+    finally:
+        app.dependency_overrides.clear()

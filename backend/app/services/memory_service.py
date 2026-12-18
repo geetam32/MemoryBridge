@@ -163,6 +163,57 @@ class MemoryService:
             category=category,
             approval_status=approval_status,
         )
+        if not memories:
+            return []
+
+        mem_ids = [m["id"] for m in memories]
+        all_media_res = (
+            self.memory_repo.client.table("memory_media")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .in_("memory_id", mem_ids)
+            .order("sort_order")
+            .execute()
+        ) if hasattr(self.memory_repo, "client") else None
+
+        if all_media_res is not None:
+            assets = all_media_res.data or []
+            signed_by_path: dict[tuple[str, str], str | None] = {}
+            paths_by_bucket: dict[str, list[str]] = {}
+            for asset in assets:
+                if asset.get("upload_status") == "uploaded" and asset.get("storage_path"):
+                    paths_by_bucket.setdefault(asset.get("storage_bucket") or ORIGINALS_BUCKET, []).append(asset["storage_path"])
+                if asset.get("thumbnail_status") == "ready" and asset.get("thumbnail_path"):
+                    paths_by_bucket.setdefault(asset.get("thumbnail_bucket") or THUMBNAILS_BUCKET, []).append(asset["thumbnail_path"])
+
+            for bucket, paths in paths_by_bucket.items():
+                try:
+                    batch = self.memory_repo.client.storage.from_(bucket).create_signed_urls(list(dict.fromkeys(paths)), 900)
+                    for item in batch or []:
+                        p = item.get("path")
+                        u = item.get("signedURL") or item.get("signedUrl")
+                        if p and u:
+                            signed_by_path[(bucket, p)] = u
+                except Exception:
+                    pass
+
+            media_by_mem: dict[str, list[dict]] = {}
+            for asset in assets:
+                b_orig = asset.get("storage_bucket") or ORIGINALS_BUCKET
+                b_thumb = asset.get("thumbnail_bucket") or THUMBNAILS_BUCKET
+                row = {
+                    **asset,
+                    "signed_url": signed_by_path.get((b_orig, asset.get("storage_path", "")))
+                    if asset.get("upload_status") == "uploaded"
+                    else None,
+                    "thumbnail_url": signed_by_path.get((b_thumb, asset.get("thumbnail_path", "")))
+                    if asset.get("thumbnail_status") == "ready"
+                    else None,
+                }
+                media_by_mem.setdefault(asset["memory_id"], []).append(row)
+
+            return [{**mem, "media": media_by_mem.get(mem["id"], [])} for mem in memories]
+
         result = []
         for mem in memories:
             media_rows = self.memory_repo.list_media_for_memory(mem["id"], patient_id)

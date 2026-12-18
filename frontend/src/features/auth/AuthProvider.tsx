@@ -1,7 +1,7 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiRequest } from '../../lib/api/client';
-import { supabase } from '../../lib/supabase/client';
+import { supabase, supabaseConfig } from '../../lib/supabase/client';
 import type { CaregiverProfile } from '../../types';
 
 export interface AuthContextValue {
@@ -111,12 +111,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [fetchProfile]);
 
   const signIn = async (email: string, password: string) => {
+    if (!supabaseConfig.isConfigured) {
+      throw new Error('Authentication is not configured (missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY).');
+    }
     sessionStorage.removeItem('mb_manual_signout');
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
   };
 
   const signUp = async (email: string, password: string, displayName: string) => {
+    if (!supabaseConfig.isConfigured) {
+      throw new Error('Authentication is not configured (missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY).');
+    }
     await apiRequest('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify({

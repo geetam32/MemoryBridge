@@ -22,10 +22,13 @@ router = APIRouter(tags=["videos"])
 class VideoJobCreate(BaseModel):
     patient_id: str
     collection_id: str | None = None
-    memory_ids: list[str] = Field(default_factory=list)
-    photo_ids: list[str] = Field(default_factory=list, max_length=5)
+    memory_ids: list[str] = Field(default_factory=list, max_length=15)
+    photo_ids: list[str] = Field(default_factory=list, max_length=30)
     captions: list[str] = Field(default_factory=list)
     narration_media_id: str | None = None
+    enable_narration: bool = False
+    narration_text: str | None = Field(default=None, max_length=4000)
+    language: str = Field(default="en", min_length=2, max_length=16)
     music_track_id: str | None = None
     parent_job_id: str | None = None
     title: str = Field(default="Memory Video Recreation", min_length=1, max_length=160)
@@ -123,8 +126,8 @@ def create_video_job(
     memories_by_id: dict[str, dict[str, Any]] = {}
 
     if payload.photo_ids:
-        if len(payload.photo_ids) > 5:
-            raise AppError(400, "TOO_MANY_PHOTOS", "A family memory film supports 1 to 5 ordered photos.")
+        if len(payload.photo_ids) > 30:
+            raise AppError(400, "TOO_MANY_PHOTOS", "A family memory film supports 1 to 30 ordered photos.")
         media_res = (
             sb.table("memory_media")
             .select("*")
@@ -186,7 +189,7 @@ def create_video_job(
                 raise AppError(400, "EMPTY_COLLECTION", "The selected collection has no memories.")
             query = query.in_("id", col_mem_ids)
 
-        mem_res = query.limit(10).execute()
+        mem_res = query.limit(max(len(payload.memory_ids), 15)).execute()
         approved_memories = mem_res.data or []
         if not approved_memories:
             raise AppError(
@@ -225,23 +228,25 @@ def create_video_job(
 
         for m in approved_memories:
             for asset in m.get("media") or []:
-                if len(ordered_photos) >= 5:
+                if len(ordered_photos) >= 30:
                     break
                 idx = len(ordered_photos)
                 custom_caption = payload.captions[idx].strip() if idx < len(payload.captions) else ""
+                slide_caption = custom_caption or (asset.get("alt_text") or "").strip() or m.get("caption") or m.get("title", "")
                 ordered_photos.append(
                     {
                         "photo_id": str(asset["id"]),
                         "memory_id": str(m["id"]),
                         "title": m.get("title", "Memory"),
-                        "caption": custom_caption or m.get("caption") or m.get("title", ""),
+                        "caption": slide_caption,
+                        "memory_caption": m.get("caption") or m.get("title", ""),
                         "storage_bucket": asset.get("storage_bucket", "memory-originals"),
                         "storage_path": asset["storage_path"],
                         "approved_at": m.get("approved_at"),
                         "updated_at": m.get("updated_at"),
                     }
                 )
-            if len(ordered_photos) >= 5:
+            if len(ordered_photos) >= 30:
                 break
 
     if not ordered_photos:
@@ -314,15 +319,17 @@ def create_video_job(
 
     # 4. Build storyboard
     if payload.provider == "ffmpeg_slideshow":
+        per_slide_duration = 4.0 if len(ordered_photos) > 10 else 5.0
         storyboard = [
             {
                 "photo_id": p["photo_id"],
                 "memory_id": p["memory_id"],
                 "title": p["title"],
                 "caption": p["caption"],
+                "memory_caption": p.get("memory_caption") or p["caption"],
                 "storage_bucket": p["storage_bucket"],
                 "storage_path": p["storage_path"],
-                "duration_seconds": 5.0,
+                "duration_seconds": per_slide_duration,
             }
             for p in ordered_photos
         ]
@@ -364,9 +371,13 @@ def create_video_job(
         if prev_res.data:
             version_number = int(prev_res.data[0].get("version_number") or 0) + 1
 
+    narration_text_clean = (payload.narration_text or "").strip() or None
     input_snapshot = {
         "photos": ordered_photos,
         "narration": narration_snapshot,
+        "enable_narration": bool(payload.enable_narration or narration_text_clean),
+        "narration_text": narration_text_clean,
+        "language": payload.language,
         "music": music_snapshot,
         "aspect_ratio": payload.aspect_ratio,
         "provider": payload.provider,
@@ -397,6 +408,9 @@ def create_video_job(
             "settings_json": {
                 "aspect_ratio": payload.aspect_ratio,
                 "narration": narration_snapshot,
+                "enable_narration": bool(payload.enable_narration or narration_text_clean),
+                "narration_text": narration_text_clean,
+                "language": payload.language,
                 "music": music_snapshot,
             },
             "film_version_id": film_version_id,
