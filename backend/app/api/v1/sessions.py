@@ -252,18 +252,35 @@ def get_patient_session_memories(
             .order("sort_order")
             .execute()
         )
-        media_by_mem: dict[str, list[dict[str, Any]]] = {}
-        for asset in media_res.data or []:
-            signed_url = None
-            thumb_url = None
+        assets = media_res.data or []
+        signed_by_path: dict[tuple[str, str], str | None] = {}
+        paths_by_bucket: dict[str, list[str]] = {}
+        for asset in assets:
+            if asset.get("storage_bucket") and asset.get("storage_path"):
+                paths_by_bucket.setdefault(asset["storage_bucket"], []).append(asset["storage_path"])
+            if asset.get("thumbnail_bucket") and asset.get("thumbnail_path"):
+                paths_by_bucket.setdefault(asset["thumbnail_bucket"], []).append(asset["thumbnail_path"])
+
+        for bucket, paths in paths_by_bucket.items():
+            unique_paths = list(dict.fromkeys(paths))
             try:
-                s = sb.storage.from_(asset["storage_bucket"]).create_signed_url(asset["storage_path"], 900)
-                signed_url = s.get("signedURL") or s.get("signedUrl")
-                if asset.get("thumbnail_path") and asset.get("thumbnail_bucket"):
-                    t = sb.storage.from_(asset["thumbnail_bucket"]).create_signed_url(asset["thumbnail_path"], 900)
-                    thumb_url = t.get("signedURL") or t.get("signedUrl")
+                batch = sb.storage.from_(bucket).create_signed_urls(unique_paths, 900)
+                for item in batch or []:
+                    p = item.get("path")
+                    u = item.get("signedURL") or item.get("signedUrl")
+                    if p and u:
+                        signed_by_path[(bucket, p)] = u
             except Exception:
                 pass
+
+        media_by_mem: dict[str, list[dict[str, Any]]] = {}
+        for asset in assets:
+            signed_url = signed_by_path.get((asset.get("storage_bucket", ""), asset.get("storage_path", "")))
+            thumb_url = (
+                signed_by_path.get((asset.get("thumbnail_bucket", ""), asset.get("thumbnail_path", "")))
+                if asset.get("thumbnail_path") and asset.get("thumbnail_bucket")
+                else None
+            )
             media_by_mem.setdefault(asset["memory_id"], []).append(
                 {**asset, "signed_url": signed_url, "thumbnail_url": thumb_url}
             )
@@ -408,15 +425,20 @@ def get_patient_memory_explorer(
     """Patient-friendly, verified-only memory explorer powered by the Knowledge Graph."""
     session_row = authorize_session_access(
         session_id=session_id,
-        token=token or x_session_token,
+        token_query=token,
+        x_session_token=x_session_token,
         authorization=authorization,
     )
     patient_id = session_row["patient_id"]
     from app.repositories.memory_graph_repository import MemoryGraphRepository
 
-    repo = MemoryGraphRepository()
-    nodes = repo.list_nodes(patient_id, verification_status="verified", limit=400)
-    edges = repo.list_edges(patient_id, verification_status="verified", limit=800)
+    try:
+        repo = MemoryGraphRepository()
+        nodes = repo.list_nodes(patient_id, verification_status="verified", limit=400)
+        edges = repo.list_edges(patient_id, verification_status="verified", limit=800)
+    except Exception:
+        nodes = []
+        edges = []
     node_by_id = {n["id"]: n for n in nodes}
 
     def _compact(n: dict) -> dict:

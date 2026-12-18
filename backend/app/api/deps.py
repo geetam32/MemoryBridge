@@ -1,6 +1,7 @@
 from fastapi import Depends, Header
 
 from app.core.errors import AppError
+from app.core.permissions import has_permission
 from app.core.security import AuthenticatedUser, verify_supabase_token
 from app.repositories.memory_repository import MemoryRepository
 from app.repositories.patient_repository import PatientRepository
@@ -64,3 +65,25 @@ def require_patient_owner(
             "Only a patient owner can manage caregiver access.",
         )
     return access
+
+
+def require_patient_permission(permission: str):
+    """Dependency factory enforcing granular role-based permissions per patient."""
+
+    def _dependency(
+        patient_id: str,
+        current_user: AuthenticatedUser = Depends(get_current_user),
+        repo: PatientRepository = Depends(get_patient_repository),
+    ) -> dict:
+        access = repo.get_active_access(current_user.id, patient_id)
+        if not access:
+            raise AppError(404, "PATIENT_NOT_FOUND", "Patient not found.")
+        if not has_permission(access.get("role"), permission):
+            raise AppError(
+                403,
+                "FORBIDDEN_PATIENT",
+                f"Your role does not allow '{permission}' for this patient.",
+            )
+        return access
+
+    return _dependency

@@ -6,7 +6,9 @@ import {
   Image as ImageIcon,
   MapPin,
   Pause,
+  Play,
   RotateCcw,
+  Square,
   Users,
   Volume2,
 } from 'lucide-react';
@@ -43,6 +45,8 @@ export function MemoryViewerPage() {
   const { t, language, preferences, registerCleanup } = usePatientContext();
 
   const [index, setIndex] = useState(0);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [slideshowPlaying, setSlideshowPlaying] = useState(false);
   const [activeVideo, setActiveVideo] = useState<{
     src: string;
     title: string;
@@ -97,9 +101,27 @@ export function MemoryViewerPage() {
 
   useEffect(() => {
     setImageError(false);
+    setSlideIndex(0);
+    setSlideshowPlaying(false);
     stopNarration();
     setNarrationError(null);
   }, [index]);
+
+  const imageSlides = (current?.media ?? []).filter((m) => m.media_type === 'image' && m.signed_url);
+
+  useEffect(() => {
+    if (!slideshowPlaying || imageSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setSlideIndex((prev) => {
+        if (prev >= imageSlides.length - 1) {
+          setSlideshowPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [slideshowPlaying, imageSlides.length]);
 
   useEffect(() => {
     if (!sessionId || !current) return;
@@ -149,7 +171,8 @@ export function MemoryViewerPage() {
     );
   }
 
-  const primaryImage = current?.media.find((m) => m.media_type === 'image' && m.signed_url);
+  const activeSlide = imageSlides[slideIndex] ?? imageSlides[0];
+  const primaryImage = activeSlide;
   const attachedAudio = current?.media.find((m) => m.media_type === 'audio' && m.signed_url);
   const attachedVideo = current?.media.find((m) => m.media_type === 'video' && m.signed_url);
   const linkedGeneratedVideo = current
@@ -302,23 +325,60 @@ export function MemoryViewerPage() {
                   </div>
                 )}
 
-                {current.media
-                  .filter((m) => m.media_type === 'image' && m.signed_url && m.id !== primaryImage?.id)
-                  .map((extra) => (
-                    <img
-                      key={extra.id}
-                      src={extra.signed_url!}
-                      alt={extra.alt_text || current.title}
-                      loading="lazy"
-                      style={{
-                        width: '100%',
-                        maxHeight: '360px',
-                        objectFit: 'contain',
-                        borderRadius: '16px',
-                        background: 'var(--memora-warm-accent)',
-                      }}
-                    />
-                  ))}
+                {imageSlides.length > 1 && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: '10px',
+                      padding: '12px 14px',
+                      borderRadius: '14px',
+                      background: 'var(--memora-canvas, #FFF9EF)',
+                      border: '1px solid var(--memora-border)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: '1.05rem' }}>
+                        Slide {slideIndex + 1} of {imageSlides.length}
+                      </strong>
+                      {activeSlide?.alt_text && (
+                        <span style={{ fontSize: '0.98rem', color: 'var(--memora-text-secondary)' }}>
+                          {activeSlide.alt_text}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <AccessibleButton
+                        variant={slideshowPlaying ? 'secondary' : 'primary'}
+                        onClick={() => setSlideshowPlaying((p) => !p)}
+                      >
+                        {slideshowPlaying ? <Square size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+                        {slideshowPlaying ? 'Stop' : 'Play Slideshow'}
+                      </AccessibleButton>
+                      <AccessibleButton
+                        variant="secondary"
+                        disabled={slideIndex === 0}
+                        onClick={() => {
+                          setSlideshowPlaying(false);
+                          setSlideIndex((s) => Math.max(0, s - 1));
+                        }}
+                      >
+                        <ChevronLeft size={18} aria-hidden="true" />
+                        Back
+                      </AccessibleButton>
+                      <AccessibleButton
+                        variant="secondary"
+                        disabled={slideIndex >= imageSlides.length - 1}
+                        onClick={() => {
+                          setSlideshowPlaying(false);
+                          setSlideIndex((s) => Math.min(imageSlides.length - 1, s + 1));
+                        }}
+                      >
+                        Next
+                        <ChevronRight size={18} aria-hidden="true" />
+                      </AccessibleButton>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Story & Controls side */}

@@ -4,7 +4,7 @@ from app.api.deps import (
     get_current_user,
     get_patient_service,
     require_patient_access,
-    require_patient_owner,
+    require_patient_permission,
 )
 from app.core.security import AuthenticatedUser
 from app.repositories.patient_repository import get_supabase_admin
@@ -13,6 +13,8 @@ from app.schemas.patient import (
     PatientAccessRead,
     PatientAccessUpdate,
     PatientCreate,
+    PatientInvitationCreate,
+    PatientInvitationRead,
     PatientRead,
     PatientUpdate,
 )
@@ -51,16 +53,20 @@ def get_patient(
 def update_patient(
     patient_id: str,
     payload: PatientUpdate,
-    _access: dict = Depends(require_patient_access),
+    access: dict = Depends(require_patient_permission("edit_patient_profile")),
     service: PatientService = Depends(get_patient_service),
 ):
-    return service.update_patient(patient_id=patient_id, payload=payload)
+    return service.update_patient(
+        patient_id=patient_id,
+        payload=payload,
+        actor_role=access.get("role", "contributor"),
+    )
 
 
 @router.get("/{patient_id}/access", response_model=list[PatientAccessRead])
 def list_patient_access(
     patient_id: str,
-    _access: dict = Depends(require_patient_access),
+    _access: dict = Depends(require_patient_permission("list_access")),
 ):
     sb = get_supabase_admin()
     res = (
@@ -77,10 +83,14 @@ def list_patient_access(
 def grant_patient_access(
     patient_id: str,
     payload: PatientAccessCreate,
-    _owner: dict = Depends(require_patient_owner),
+    access: dict = Depends(require_patient_permission("manage_members")),
     service: PatientService = Depends(get_patient_service),
 ):
-    return service.grant_access(patient_id=patient_id, payload=payload)
+    return service.grant_access(
+        patient_id=patient_id,
+        payload=payload,
+        actor_role=access.get("role", "contributor"),
+    )
 
 
 @router.patch("/{patient_id}/access/{access_id}", response_model=PatientAccessRead)
@@ -88,11 +98,51 @@ def update_patient_access(
     patient_id: str,
     access_id: str,
     payload: PatientAccessUpdate,
-    _owner: dict = Depends(require_patient_owner),
+    access: dict = Depends(require_patient_permission("manage_members")),
     service: PatientService = Depends(get_patient_service),
 ):
     return service.update_access(
         patient_id=patient_id,
         access_id=access_id,
         payload=payload,
+        actor_role=access.get("role", "contributor"),
+    )
+
+
+@router.get("/{patient_id}/invitations", response_model=list[PatientInvitationRead])
+def list_patient_invitations(
+    patient_id: str,
+    _access: dict = Depends(require_patient_permission("manage_invitations")),
+    service: PatientService = Depends(get_patient_service),
+):
+    return service.list_invitations(patient_id=patient_id)
+
+
+@router.post("/{patient_id}/invitations", response_model=PatientInvitationRead, status_code=status.HTTP_201_CREATED)
+def create_patient_invitation(
+    patient_id: str,
+    payload: PatientInvitationCreate,
+    _access: dict = Depends(require_patient_permission("manage_invitations")),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: PatientService = Depends(get_patient_service),
+):
+    return service.create_invitation(
+        patient_id=patient_id,
+        invited_by=current_user.id,
+        payload=payload,
+    )
+
+
+@router.post("/{patient_id}/invitations/{invitation_id}/cancel", response_model=PatientInvitationRead)
+def cancel_patient_invitation(
+    patient_id: str,
+    invitation_id: str,
+    _access: dict = Depends(require_patient_permission("manage_invitations")),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: PatientService = Depends(get_patient_service),
+):
+    return service.cancel_invitation(
+        patient_id=patient_id,
+        invitation_id=invitation_id,
+        actor_id=current_user.id,
     )
