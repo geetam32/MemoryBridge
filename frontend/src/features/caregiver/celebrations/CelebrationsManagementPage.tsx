@@ -1,5 +1,5 @@
-import { CalendarHeart, Cake, Heart, Pencil, Plus, Sparkles, Trash2, Upload, Volume2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { CalendarHeart, Cake, Heart, ImagePlus, Pencil, Plus, Sparkles, Trash2, Volume2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AudioRecorderInput } from '../../../components/caregiver/AudioRecorderInput';
 import { ConfirmationDialog } from '../../../components/caregiver/ConfirmationDialog';
@@ -10,6 +10,9 @@ import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Modal } from '../../../components/ui/Modal';
+import { SelectInput } from '../../../components/ui/SelectInput';
+import { TextArea } from '../../../components/ui/TextArea';
+import { TextInput } from '../../../components/ui/TextInput';
 import {
   uploadAssetViaIntent,
   useCelebrationsQuery,
@@ -55,12 +58,23 @@ export function CelebrationsManagementPage() {
   const [isApproved, setIsApproved] = useState(true);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [clearPhoto, setClearPhoto] = useState(false);
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [clearVoice, setClearVoice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(photoFile);
+    setPhotoPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photoFile]);
 
   if (status === 'loading') {
     return <AsyncLoadingBlock label="Loading family celebrations..." />;
@@ -323,175 +337,257 @@ export function CelebrationsManagementPage() {
         title={editing ? `Edit ${editing.person_name}'s Celebration` : 'Add Family Celebration'}
         onClose={() => setModalOpen(false)}
       >
-        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '14px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <label style={{ display: 'grid', gap: '6px' }}>
-              <span className="memora-label">Event Type</span>
-              <select
-                className="memora-input"
-                value={eventType}
-                onChange={(e) => setEventType(e.target.value as CelebrationEventType)}
-              >
-                <option value="birthday">Birthday</option>
-                <option value="anniversary">Anniversary</option>
-                <option value="other">Other Special Day</option>
-              </select>
-            </label>
-
-            <label style={{ display: 'grid', gap: '6px' }}>
-              <span className="memora-label">Date</span>
-              <input
-                type="date"
-                className="memora-input"
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                required
-              />
-            </label>
-          </div>
-
-          {eventType === 'other' && (
-            <label style={{ display: 'grid', gap: '6px' }}>
-              <span className="memora-label">Event Name</span>
-              <input
-                className="memora-input"
-                value={customLabel}
-                onChange={(e) => setCustomLabel(e.target.value)}
-                placeholder="e.g., Retirement Day, Housewarming"
-                required
-              />
-            </label>
-          )}
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <label style={{ display: 'grid', gap: '6px' }}>
-              <span className="memora-label">Person's Name</span>
-              <input
-                className="memora-input"
-                value={personName}
-                onChange={(e) => setPersonName(e.target.value)}
-                placeholder="e.g., Anu"
-                required
-              />
-            </label>
-
-            <label style={{ display: 'grid', gap: '6px' }}>
-              <span className="memora-label">Relationship</span>
-              <input
-                className="memora-input"
-                value={relationship}
-                onChange={(e) => setRelationship(e.target.value)}
-                placeholder="e.g., Daughter"
-                required
-              />
-            </label>
-          </div>
-
-          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={isRecurringAnnual}
-              onChange={(e) => setIsRecurringAnnual(e.target.checked)}
-            />
-            <span>Repeat every year (annual reminder)</span>
-          </label>
-
-          <label style={{ display: 'grid', gap: '6px' }}>
-            <span className="memora-label">Reminder Preference</span>
-            <select
-              className="memora-input"
-              value={reminderPreference}
-              onChange={(e) => setReminderPreference(e.target.value as ReminderPreference)}
-            >
-              <option value="on_day_with_voice">On the day + gentle voice announcement</option>
-              <option value="on_day_banner">On the day (visual card only)</option>
-              <option value="week_before_and_day">Upcoming week + on the day with voice</option>
-              <option value="muted">Paused (hidden from patient)</option>
-            </select>
-          </label>
-
-          <div style={{ display: 'grid', gap: '6px' }}>
-            <span className="memora-label">Familiar Photograph (optional)</span>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-default)',
-                  background: 'var(--bg-surface)',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                <Upload size={15} aria-hidden="true" />
-                {photoFile ? photoFile.name : 'Choose Photo'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] ?? null;
-                    if (f) {
-                      setPhotoFile(f);
-                      setClearPhoto(false);
-                    }
-                  }}
-                />
-              </label>
-              {(photoFile || (editing?.photo_url && !clearPhoto)) && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setPhotoFile(null);
-                    setClearPhoto(true);
-                  }}
-                >
-                  Remove Photo
-                </Button>
-              )}
+        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '18px' }}>
+          {/* Section 1: Event Type Pill Selector */}
+          <div style={{ display: 'grid', gap: '8px' }}>
+            <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              Event Type
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+              {(
+                [
+                  { value: 'birthday', label: 'Birthday', icon: Cake },
+                  { value: 'anniversary', label: 'Anniversary', icon: Heart },
+                  { value: 'other', label: 'Special Day', icon: Sparkles },
+                ] as const
+              ).map(({ value, label, icon: Icon }) => {
+                const active = eventType === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setEventType(value)}
+                    aria-pressed={active}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-md, 12px)',
+                      border: active
+                        ? '1.5px solid var(--color-accent)'
+                        : '1px solid var(--color-border)',
+                      background: active ? 'var(--color-accent-soft)' : 'var(--color-surface)',
+                      color: active ? 'var(--color-accent)' : 'var(--color-text-secondary)',
+                      fontWeight: active ? 700 : 600,
+                      fontSize: '0.9rem',
+                      cursor: 'pointer',
+                      transition: 'all 140ms ease',
+                    }}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <AudioRecorderInput
-            label="Optional Family Voice Message"
-            existingUrl={!clearVoice ? editing?.voice_url : null}
-            selectedFile={voiceFile}
-            onFileChange={(f) => {
-              setVoiceFile(f);
-              if (f) setClearVoice(false);
+          {eventType === 'other' && (
+            <TextInput
+              label="Special Event Name"
+              value={customLabel}
+              onChange={(e) => setCustomLabel(e.target.value)}
+              placeholder="e.g., Retirement Day, Housewarming"
+              required
+            />
+          )}
+
+          {/* Section 2: Person & Date */}
+          <div className="cg-grid-2">
+            <TextInput
+              label="Person's Name"
+              value={personName}
+              onChange={(e) => setPersonName(e.target.value)}
+              placeholder="e.g., Anu"
+              required
+            />
+            <TextInput
+              label="Relationship"
+              value={relationship}
+              onChange={(e) => setRelationship(e.target.value)}
+              placeholder="e.g., Daughter"
+              required
+            />
+          </div>
+
+          <div className="cg-grid-2" style={{ alignItems: 'end' }}>
+            <TextInput
+              label="Celebration Date"
+              type="date"
+              value={eventDate}
+              onChange={(e) => setEventDate(e.target.value)}
+              required
+            />
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '10px 14px',
+                borderRadius: 'var(--radius-md, 12px)',
+                border: '1px solid var(--color-border)',
+                background: 'var(--color-bg-subtle, var(--color-surface))',
+                cursor: 'pointer',
+                fontSize: '0.9rem',
+                fontWeight: 500,
+                minHeight: '42px',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={isRecurringAnnual}
+                onChange={(e) => setIsRecurringAnnual(e.target.checked)}
+                style={{ width: '16px', height: '16px', accentColor: 'var(--color-accent)' }}
+              />
+              <span>Repeat every year</span>
+            </label>
+          </div>
+
+          {/* Section 3: Media (Photo & Voice) */}
+          <div
+            style={{
+              display: 'grid',
+              gap: '14px',
+              padding: '14px',
+              borderRadius: 'var(--radius-lg, 16px)',
+              border: '1px solid var(--color-border)',
+              background: 'var(--color-bg-subtle, rgba(0,0,0,0.015))',
             }}
-            onClearExisting={() => setClearVoice(true)}
+          >
+            <div style={{ display: 'grid', gap: '8px' }}>
+              <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                Familiar Photograph (optional)
+              </span>
+              <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                {(photoPreviewUrl || (editing?.photo_url && !clearPhoto)) && (
+                  <img
+                    src={photoPreviewUrl || editing?.photo_url || ''}
+                    alt="Celebration preview"
+                    style={{
+                      width: '64px',
+                      height: '64px',
+                      borderRadius: '12px',
+                      objectFit: 'cover',
+                      border: '1px solid var(--color-border)',
+                    }}
+                  />
+                )}
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '9px 14px',
+                    borderRadius: 'var(--radius-md, 12px)',
+                    border: '1px dashed var(--color-border)',
+                    background: 'var(--color-surface)',
+                    color: 'var(--color-text-primary)',
+                    fontSize: '0.875rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ImagePlus size={16} aria-hidden="true" />
+                  {photoFile ? photoFile.name : 'Choose Photo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      if (f) {
+                        setPhotoFile(f);
+                        setClearPhoto(false);
+                      }
+                    }}
+                  />
+                </label>
+                {(photoFile || (editing?.photo_url && !clearPhoto)) && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setPhotoFile(null);
+                      setClearPhoto(true);
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <AudioRecorderInput
+              label="Optional Family Voice Message"
+              existingUrl={!clearVoice ? editing?.voice_url : null}
+              selectedFile={voiceFile}
+              onFileChange={(f) => {
+                setVoiceFile(f);
+                if (f) setClearVoice(false);
+              }}
+              onClearExisting={() => setClearVoice(true)}
+            />
+          </div>
+
+          {/* Section 4: Reminder & Approval */}
+          <SelectInput
+            label="Reminder Preference"
+            value={reminderPreference}
+            onChange={(e) => setReminderPreference(e.target.value as ReminderPreference)}
+            options={[
+              { value: 'on_day_with_voice', label: 'On the day + gentle voice announcement' },
+              { value: 'on_day_banner', label: 'On the day (visual card only)' },
+              { value: 'week_before_and_day', label: 'Upcoming week + on the day with voice' },
+              { value: 'muted', label: 'Paused (hidden from patient)' },
+            ]}
           />
 
-          <label style={{ display: 'grid', gap: '6px' }}>
-            <span className="memora-label">Warm Note (optional)</span>
-            <textarea
-              className="memora-input"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g., Wishing you a joyful day!"
-            />
-          </label>
+          <TextArea
+            label="Warm Note (optional)"
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g., Wishing you a joyful day!"
+          />
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '10px 14px',
+              borderRadius: 'var(--radius-md, 12px)',
+              border: '1px solid var(--color-border)',
+              background: isApproved ? 'var(--color-mint, #ecfdf5)' : 'var(--color-surface)',
+              cursor: 'pointer',
+              fontWeight: 600,
+              fontSize: '0.9rem',
+            }}
+          >
             <input
               type="checkbox"
               checked={isApproved}
               onChange={(e) => setIsApproved(e.target.checked)}
+              style={{ width: '16px', height: '16px', accentColor: 'var(--color-accent)' }}
             />
             <span>Approved to show on Patient Dashboard</span>
           </label>
 
           {formError && <AsyncErrorBlock message={formError} />}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: '10px',
+              paddingTop: '8px',
+              borderTop: '1px solid var(--color-border)',
+            }}
+          >
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>

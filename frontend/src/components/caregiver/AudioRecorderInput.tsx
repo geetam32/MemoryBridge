@@ -84,8 +84,8 @@ export function AudioRecorderInput({
   const activeAudioUrl = previewUrl || existingUrl || null;
 
   return (
-    <div style={{ display: 'grid', gap: '8px' }}>
-      <span className="memora-label">{label}</span>
+    <div style={{ display: 'grid', gap: '10px' }}>
+      <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>{label}</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
         {!recording ? (
           <Button type="button" variant="secondary" size="sm" onClick={startRecording}>
@@ -104,10 +104,11 @@ export function AudioRecorderInput({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            padding: '6px 12px',
-            borderRadius: '10px',
-            border: '1px solid var(--border-default)',
-            background: 'var(--bg-surface)',
+            padding: '7px 14px',
+            borderRadius: 'var(--radius-md, 12px)',
+            border: '1px solid var(--color-border)',
+            background: 'var(--color-surface)',
+            color: 'var(--color-text-primary)',
             fontSize: '0.875rem',
             fontWeight: 600,
             cursor: 'pointer',
