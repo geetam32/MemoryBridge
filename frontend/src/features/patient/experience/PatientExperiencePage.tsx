@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
 import { ActivityCard } from '../../../components/patient/home/ActivityCard';
+import { PatientCelebrationsSection } from '../../../components/patient/home/PatientCelebrationsSection';
 import { PatientGreeting } from '../../../components/patient/home/PatientGreeting';
 import { usePatientContext } from '../../../components/patient/PatientContext';
 import { PatientErrorState, PatientLoadingState } from '../../../components/patient/shared/PatientStates';
@@ -130,6 +131,7 @@ export function PatientExperiencePage() {
           patientName={patient?.display_name}
           orientationMessage={preferences.orientation_message}
         />
+        <PatientCelebrationsSection sessionId={sessionId} token={token} />
         <ActivityCard
           title={cardConfig.title}
           description={cardConfig.description}
@@ -148,6 +150,7 @@ export function PatientExperiencePage() {
         patientName={patient?.display_name}
         orientationMessage={preferences.orientation_message}
       />
+      <PatientCelebrationsSection sessionId={sessionId} token={token} />
 
       <div className="memora-grid-2">
         <ActivityCard

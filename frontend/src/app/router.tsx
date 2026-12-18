@@ -43,6 +43,11 @@ const FamilyManagementPage = lazy(() =>
     default: m.FamilyManagementPage,
   })),
 );
+const CelebrationsManagementPage = lazy(() =>
+  import('../features/caregiver/celebrations/CelebrationsManagementPage').then((m) => ({
+    default: m.CelebrationsManagementPage,
+  })),
+);
 const MemoryLibraryPage = lazy(() =>
   import('../features/caregiver/memory-library/MemoryLibraryPage').then((m) => ({
     default: m.MemoryLibraryPage,
@@ -185,6 +190,14 @@ export const router = createBrowserRouter([
         element: (
           <LazyRoute variant="caregiver">
             <FamilyManagementPage />
+          </LazyRoute>
+        ),
+      },
+      {
+        path: 'celebrations',
+        element: (
+          <LazyRoute variant="caregiver">
+            <CelebrationsManagementPage />
           </LazyRoute>
         ),
       },

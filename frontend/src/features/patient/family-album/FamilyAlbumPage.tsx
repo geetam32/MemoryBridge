@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Phone, UserRound, Users, Volume2, Pause } from 'lucide-react';
+import { ArrowLeft, Phone, UserRound, Users, Video, Volume2, Pause } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
+import { VideoCallModal } from '../../../components/patient/family/VideoCallModal';
 import { usePatientContext } from '../../../components/patient/PatientContext';
 import {
   PatientEmptyState,
@@ -11,6 +12,7 @@ import {
 } from '../../../components/patient/shared/PatientStates';
 import { apiRequest } from '../../../lib/api/client';
 import type { FamilyMember } from '../../../types';
+import { useWebRTCCall } from './useWebRTCCall';
 
 interface SessionFamilyResponse {
   members: FamilyMember[];
@@ -27,6 +29,7 @@ export function FamilyAlbumPage() {
   const [selected, setSelected] = useState<FamilyMember | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const webrtc = useWebRTCCall({ role: 'patient', sessionId, token });
 
   const stopAudio = () => {
     if (audioRef.current) {
@@ -202,10 +205,26 @@ export function FamilyAlbumPage() {
                 </p>
               )}
 
-              <AccessibleButton variant="primary" fullWidth onClick={() => playIntroduction(selected)}>
-                {isPlaying ? <Pause size={22} aria-hidden="true" /> : <Volume2 size={22} aria-hidden="true" />}
-                {isPlaying ? t.pauseNarration : t.listenIntroduction}
-              </AccessibleButton>
+              {(selected.voice_url || selected.introduction) && selected.allow_voice_message !== false && (
+                <AccessibleButton variant="primary" fullWidth onClick={() => playIntroduction(selected)}>
+                  {isPlaying ? <Pause size={22} aria-hidden="true" /> : <Volume2 size={22} aria-hidden="true" />}
+                  {isPlaying ? t.pauseNarration : t.listenToMessage}
+                </AccessibleButton>
+              )}
+
+              {selected.allow_video_call && selected.contact_verified && (
+                <AccessibleButton
+                  variant="secondary"
+                  fullWidth
+                  onClick={() => {
+                    stopAudio();
+                    webrtc.startCall(selected);
+                  }}
+                >
+                  <Video size={22} aria-hidden="true" />
+                  {t.videoCall}
+                </AccessibleButton>
+              )}
 
               {selected.contact_phone && (
                 <a
@@ -239,6 +258,20 @@ export function FamilyAlbumPage() {
             </div>
           </div>
         </article>
+
+        <VideoCallModal
+          callState={webrtc.callState}
+          member={webrtc.activeMember}
+          localStream={webrtc.localStream}
+          remoteStream={webrtc.remoteStream}
+          permissionError={webrtc.permissionError}
+          micMuted={webrtc.micMuted}
+          cameraOff={webrtc.cameraOff}
+          onToggleMic={webrtc.toggleMic}
+          onToggleCamera={webrtc.toggleCamera}
+          onEndCall={webrtc.endCall}
+          onClose={webrtc.dismissCallModal}
+        />
       </div>
     );
   }
@@ -306,14 +339,45 @@ export function FamilyAlbumPage() {
                 </div>
               </button>
 
-              <AccessibleButton variant="secondary" fullWidth onClick={() => playIntroduction(member)}>
-                {isPlaying ? <Pause size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
-                {isPlaying ? t.pauseNarration : t.listen}
-              </AccessibleButton>
+              <div style={{ display: 'grid', gap: '10px' }}>
+                {(member.voice_url || member.introduction) && member.allow_voice_message !== false && (
+                  <AccessibleButton variant="secondary" fullWidth onClick={() => playIntroduction(member)}>
+                    {isPlaying ? <Pause size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
+                    {isPlaying ? t.pauseNarration : t.listenToMessage}
+                  </AccessibleButton>
+                )}
+                {member.allow_video_call && member.contact_verified && (
+                  <AccessibleButton
+                    variant="primary"
+                    fullWidth
+                    onClick={() => {
+                      stopAudio();
+                      webrtc.startCall(member);
+                    }}
+                  >
+                    <Video size={20} aria-hidden="true" />
+                    {t.videoCall}
+                  </AccessibleButton>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
+
+      <VideoCallModal
+        callState={webrtc.callState}
+        member={webrtc.activeMember}
+        localStream={webrtc.localStream}
+        remoteStream={webrtc.remoteStream}
+        permissionError={webrtc.permissionError}
+        micMuted={webrtc.micMuted}
+        cameraOff={webrtc.cameraOff}
+        onToggleMic={webrtc.toggleMic}
+        onToggleCamera={webrtc.toggleCamera}
+        onEndCall={webrtc.endCall}
+        onClose={webrtc.dismissCallModal}
+      />
     </div>
   );
 }

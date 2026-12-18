@@ -4,6 +4,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAppContext } from '../../../app/providers';
 import { AccessibleButton } from '../../../components/patient/accessibility/AccessibleButton';
 import { ActivityCard } from '../../../components/patient/home/ActivityCard';
+import { PatientCelebrationsSection } from '../../../components/patient/home/PatientCelebrationsSection';
+import { PatientFamilyConnectionsSection } from '../../../components/patient/home/PatientFamilyConnectionsSection';
 import { PatientGreeting } from '../../../components/patient/home/PatientGreeting';
 import { usePatientContext } from '../../../components/patient/PatientContext';
 import {
@@ -114,6 +116,8 @@ export function PatientDashboardPage() {
         orientationMessage={preferences.orientation_message}
       />
 
+      <PatientCelebrationsSection patientId={activePatient.id} />
+
       {patients.length > 1 && (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <label
@@ -208,6 +212,8 @@ export function PatientDashboardPage() {
           )}
         </div>
       )}
+
+      {showFamily && <PatientFamilyConnectionsSection patientId={activePatient.id} />}
     </div>
   );
 }

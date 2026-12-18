@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     IMAGE_TO_VIDEO_PROVIDER: str = "magichour"  # "magichour" | "replicate"
     REPLICATE_I2V_MODEL: str = "wan-video/wan-2.2-i2v-fast"
 
+    # WebRTC Video Calling (STUN/TURN)
+    WEBRTC_STUN_URLS: str = "stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302"
+    WEBRTC_TURN_URL: str = ""
+    WEBRTC_TURN_USERNAME: str = ""
+    WEBRTC_TURN_CREDENTIAL: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property
